@@ -59,6 +59,9 @@ if-addrs = { version = "0.15", optional = true }
 quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring"], optional = true }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"], optional = true }
 webpki = { package = "rustls-webpki", version = "0.103", default-features = false, features = ["alloc"], optional = true }
+# Pinned to the public ragbaz-unit-core commit also pinned in www.ragbaz's
+# components.lock.json; no sibling checkout is required.
+ragbaz-unit-core = { git = "https://github.com/tabenius/ragbaz-unit-core.git", rev = "01f18561aeb527b109faa5d74d81e655484a8c6c", optional = true, features = ["inbox"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -66,4 +69,3 @@ libc = "0.2"
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3.6", default-features = false, features = ["async-secret-service", "async-io", "crypto-rust"], optional = true }
 chacha20poly1305 = { version = "0.10", optional = true }
-ragbaz-unit-core = { path = "../../../ragbaz-unit-core", optional = true, features = ["inbox"] }

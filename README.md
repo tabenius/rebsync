@@ -33,7 +33,8 @@ component schema and Frog's typed dependency model (`install`, `runtime`,
 `build`, `debug`), as adopted by WeftMark. Frog, Mneme and unit-core are
 **optional runtime** dependencies: Frog and Mneme owner CLIs are needed only for
 the corresponding layers, and the unit-core Cargo feature is off by default.
-Dash is also an optional runtime dependency: passkey pairing, the private RBQ
+The unit-core crate is fetched from a pinned public Git commit in `Cargo.lock`;
+no sibling checkout is required. Dash is also an optional runtime dependency: passkey pairing, the private RBQ
 repository and the Hypomnema sink are hosted there, while local-only
 synchronization needs none of them. ragbaz-common is a **build** dependency
 because it owns the canonical schema mirrored under `schemas/`. Installing or
