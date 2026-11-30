@@ -57,7 +57,7 @@
     {
       "componentId": "ragbaz.common",
       "kind": "build",
-      "version": "0.2.0",
+      "version": "0.1.0",
       "reason": "The canonical ragbaz.component.schema.json is owned by ragbaz-common and mirrored under schemas/ for offline manifest validation."
     },
     {
