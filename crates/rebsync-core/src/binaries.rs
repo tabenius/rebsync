@@ -547,7 +547,17 @@ pub fn list(storage: &dyn ObjectStorage, label: Option<&str>) -> Result<Vec<Valu
                 "label": manifest.label,
                 "digest": manifest.digest,
                 "bytes": manifest.bytes(),
-                "tools": tools.iter().map(|t| json!({"tool":t.tool,"version":t.version,"sha256":t.sha256})).collect::<Vec<_>>(),
+                "tools": tools.iter().map(|t| json!({
+                    "tool": t.tool,
+                    "version": t.version,
+                    "sha256": t.sha256,
+                    "bytes": t.bytes,
+                    "target": t.target,
+                    "source": t.source,
+                    "build_command": t.build_command,
+                    "install_path": t.install_path,
+                    "note": t.note,
+                })).collect::<Vec<_>>(),
             }))
         })
         .collect()
