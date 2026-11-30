@@ -74,6 +74,18 @@ fn publish_list_verify_restore_and_fetch_roundtrip() -> Result<()> {
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0]["tools"][0]["tool"], "rbq");
     assert_eq!(listed[0]["tools"][0]["version"], "0.2.4");
+    // Provenance is listed so peers and Dash can show where a binary came from.
+    assert_eq!(listed[0]["tools"][0]["source"], "src/ragbaz/rebsync");
+    assert_eq!(listed[0]["tools"][0]["target"], "x86_64-unknown-linux-gnu");
+    assert_eq!(
+        listed[0]["tools"][0]["install_path"],
+        "/home/xyzzy/.cargo/bin/rbq"
+    );
+    assert_eq!(
+        listed[0]["tools"][0]["build_command"],
+        "cargo install --path crates/rebsync-cli --locked"
+    );
+    assert_eq!(listed[0]["tools"][0]["note"], "integration fixture");
 
     let verified = binaries::verify(&config, &storage, &outcome.id, &mut journal)?;
     assert_eq!(verified["bytes"], 64);

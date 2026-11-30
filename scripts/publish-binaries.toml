@@ -1,0 +1,31 @@
+# Tools published by scripts/publish_binaries.py into the rbq binaries layer
+# (mirrored to private R2 when [binaries] restic is configured).
+#
+# `rev` pins the source that produced the binary; it is resolved to a full
+# commit and the package version in Cargo.toml at that commit must equal
+# `version`, so a moved checkout can never be recorded as the source.
+# `install_path` is where a peer installs it, not where it sits on this box.
+
+[[tool]]
+name = "rbq"
+version = "0.1.4"
+rev = "rbq-sync-v0.1.4"
+repo = "rebsync"
+remote = "https://github.com/tabenius/rebsync"
+package = "rebsync-cli"
+bin = "rbq"
+target = "x86_64-unknown-linux-gnu"
+install_path = "/usr/bin/rbq"
+installed = ["/usr/bin/rbq"]
+
+[[tool]]
+name = "mneme"
+version = "0.2.0"
+rev = "90ba2b2"
+repo = "mneme"
+remote = "https://github.com/tabenius/mneme"
+package = "ragbaz-mneme"
+bin = "mneme"
+target = "x86_64-unknown-linux-gnu"
+install_path = "~/.local/bin/mneme"
+installed = ["~/.local/bin/mneme"]

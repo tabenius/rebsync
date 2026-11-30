@@ -15,6 +15,7 @@ jobs:
       - run: python scripts/test_android_release.py
       - run: python scripts/test_android_signing.py
       - run: python scripts/test_sign_android_release.py
+      - run: python scripts/test_publish_binaries.py
   check:
     runs-on: ubuntu-latest
     steps:
