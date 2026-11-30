@@ -196,6 +196,9 @@ enum Action {
             conflicts_with = "json"
         )]
         watch: Option<f64>,
+        /// Export only layer accounting, without paths, Git, journal or mirror access.
+        #[arg(long, requires = "json", conflicts_with = "watch")]
+        preservation_export: bool,
     },
     /// Serve a read-only instructions and status page (HTTPS on localhost by
     /// default) and announce it via Avahi/mDNS and D-Bus where available.
@@ -2249,8 +2252,19 @@ fn status_action(
     watch: Option<f64>,
     json: bool,
     verbose: u8,
+    preservation_export: bool,
 ) -> Result<i32> {
     use rebsync_core::{FsObjectStorage, status};
+
+    if preservation_export {
+        let storage = FsObjectStorage::open_read_only(&config.storage.root)?;
+        let value = status::collect_preservation(config, &storage)?;
+        println!("{}", serde_json::to_string_pretty(&value)?);
+        let attention = value["layers"].as_array().is_some_and(|layers| {
+            layers.iter().any(|item| matches!(item["state"].as_str(), Some("incomplete" | "unavailable")))
+        });
+        return Ok(if attention { 2 } else { 0 });
+    }
 
     if let Some(seconds) = watch {
         anyhow::ensure!(
@@ -2295,6 +2309,7 @@ fn status_action(
     _watch: Option<f64>,
     _json: bool,
     _verbose: u8,
+    _preservation_export: bool,
 ) -> Result<i32> {
     bail!("rbq was built without the storage feature; rebuild with --features storage")
 }
@@ -2537,8 +2552,8 @@ fn entry() -> Result<i32> {
         Some(Action::Binaries { command }) => {
             return binaries_action(&config.config, command, cli.json);
         }
-        Some(Action::Status { watch }) => {
-            return status_action(&config.config, watch, cli.json, cli.verbose);
+        Some(Action::Status { watch, preservation_export }) => {
+            return status_action(&config.config, watch, cli.json, cli.verbose, preservation_export);
         }
         Some(Action::ResticServe(args)) => return restic_serve(&config.config, &args),
         Some(Action::Serve {

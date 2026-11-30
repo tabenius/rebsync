@@ -1,0 +1,45 @@
+{
+  "schema": "rbq.preservation-observation.v1",
+  "source": "rbq status --preservation-export",
+  "fields": {
+    "observed_at": "RFC3339 aware timestamp",
+    "layers": [
+      "mneme",
+      "frog",
+      "agenda",
+      "git",
+      "hypomnema",
+      "binaries"
+    ]
+  },
+  "layer_fields": {
+    "layer": "fixed layer id",
+    "state": [
+      "disabled",
+      "unavailable",
+      "incomplete",
+      "empty",
+      "present"
+    ],
+    "mirror_configured": "boolean, configuration only",
+    "stats": {
+      "nullable": true,
+      "fields": [
+        "snapshots",
+        "logical_bytes",
+        "stored_bytes",
+        "missing_chunks",
+        "missing_bytes",
+        "orphan_bytes"
+      ],
+      "type": "non-negative integers"
+    }
+  },
+  "semantics": [
+    "present means referenced chunk names are present locally, not content verification",
+    "mirror_configured does not establish remote reachability, replication, encryption verification or recoverability",
+    "unknown stats are null, not zero",
+    "counts describe local inventory, logical bytes can count repeated snapshots",
+    "no paths, labels, snapshot ids, filenames, URLs, credentials or Git metadata"
+  ]
+}
