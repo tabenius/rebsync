@@ -196,6 +196,9 @@ enum Action {
             conflicts_with = "json"
         )]
         watch: Option<f64>,
+        /// Emit the bounded, path-free operator projection instead of private status.
+        #[arg(long, requires = "json", conflicts_with = "watch")]
+        operator_view: bool,
     },
     /// Serve a read-only instructions and status page (HTTPS on localhost by
     /// default) and announce it via Avahi/mDNS and D-Bus where available.
@@ -2249,6 +2252,7 @@ fn status_action(
     watch: Option<f64>,
     json: bool,
     verbose: u8,
+    operator_view: bool,
 ) -> Result<i32> {
     use rebsync_core::{FsObjectStorage, status};
 
@@ -2259,6 +2263,15 @@ fn status_action(
         );
     }
     let storage = FsObjectStorage::open(&config.storage.root)?;
+    if operator_view {
+        let value = status::collect_operator_view(config, &storage)?;
+        println!("{}", serde_json::to_string_pretty(&value)?);
+        return Ok(if value["needs_attention"].as_bool() == Some(false) {
+            0
+        } else {
+            2
+        });
+    }
     loop {
         let value = status::collect(config, &storage, verbose)?;
         let code = if value["overall"]["state"].as_str() == Some("attention")
@@ -2295,6 +2308,7 @@ fn status_action(
     _watch: Option<f64>,
     _json: bool,
     _verbose: u8,
+    _operator_view: bool,
 ) -> Result<i32> {
     bail!("rbq was built without the storage feature; rebuild with --features storage")
 }
@@ -2537,8 +2551,11 @@ fn entry() -> Result<i32> {
         Some(Action::Binaries { command }) => {
             return binaries_action(&config.config, command, cli.json);
         }
-        Some(Action::Status { watch }) => {
-            return status_action(&config.config, watch, cli.json, cli.verbose);
+        Some(Action::Status {
+            watch,
+            operator_view,
+        }) => {
+            return status_action(&config.config, watch, cli.json, cli.verbose, operator_view);
         }
         Some(Action::ResticServe(args)) => return restic_serve(&config.config, &args),
         Some(Action::Serve {

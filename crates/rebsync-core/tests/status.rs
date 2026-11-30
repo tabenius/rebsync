@@ -74,3 +74,21 @@ fn a_clone_in_step_with_its_upstream_reports_ahead_and_behind() -> anyhow::Resul
     );
     Ok(())
 }
+
+#[test]
+fn operator_view_is_distinct_from_private_status() -> anyhow::Result<()> {
+    let home = tempfile::tempdir()?;
+    let mut config = Config::defaults(home.path().to_path_buf());
+    config.storage.root = home.path().join("objects");
+    let storage = FsObjectStorage::open(&config.storage.root)?;
+    let value = status::collect_operator_view(&config, &storage)?;
+    assert_eq!(value["schema"], "rbq.preservation-status.v1");
+    assert_eq!(value["coverage"]["total_layers"], 6);
+    assert_eq!(value["restore_verification"], "not-assessed");
+    assert!(value.get("repositories").is_none());
+    assert!(value.get("rbq_home").is_none());
+    assert!(value.get("storage_root").is_none());
+    assert!(!value.to_string().contains(home.path().to_str().unwrap()));
+    assert!(!home.path().join(".rebeqah").exists());
+    Ok(())
+}
