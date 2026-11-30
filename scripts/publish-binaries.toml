@@ -8,8 +8,8 @@
 
 [[tool]]
 name = "rbq"
-version = "0.1.4"
-rev = "rbq-sync-v0.1.4"
+version = "0.1.5"
+rev = "rbq-sync-v0.1.5"
 repo = "rebsync"
 remote = "https://github.com/tabenius/rebsync"
 package = "rebsync-cli"
