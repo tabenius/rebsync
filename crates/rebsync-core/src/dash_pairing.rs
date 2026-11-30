@@ -317,6 +317,19 @@ pub enum ConnectorAction {
     Pending,
     Push,
     Results,
+    /// A bounded Hypomnema recovery bundle, not a generic object write.
+    HypomnemaPush,
+}
+
+/// The closed set of paths a connector credential may ever reach. A Hypomnema
+/// bundle is a distinct path, not an RBQ object write or a generic proxy URL.
+fn connector_path(id: &str, action: ConnectorAction) -> (&'static str, String) {
+    match action {
+        ConnectorAction::Pending => ("GET", format!("/api/rbq/{id}/connector/pending")),
+        ConnectorAction::Push => ("POST", format!("/api/rbq/{id}/connector/push")),
+        ConnectorAction::Results => ("POST", format!("/api/rbq/{id}/connector/results")),
+        ConnectorAction::HypomnemaPush => ("POST", format!("/api/rbq/{id}/hypomnema/push")),
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -400,11 +413,7 @@ pub fn connector_request(
                 .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())),
         "invalid paired connector credential"
     );
-    let (method, name) = match action {
-        ConnectorAction::Pending => ("GET", "pending"),
-        ConnectorAction::Push => ("POST", "push"),
-        ConnectorAction::Results => ("POST", "results"),
-    };
+    let (method, path) = connector_path(id, action);
     ensure!(
         (method == "GET") == body.is_none(),
         "connector request body mismatch"
@@ -416,10 +425,7 @@ pub fn connector_request(
     );
     let request = dash
         .agent
-        .request(
-            method,
-            &dash.url(&format!("/api/rbq/{id}/connector/{name}")),
-        )
+        .request(method, &dash.url(&path))
         .set("Authorization", &format!("Bearer {token}"))
         .set("Accept", "application/json")
         .set("X-Rebekah-Instance-Id", instance_id);
@@ -780,6 +786,27 @@ pub fn open_store(dir: &Path) -> Result<FileStore> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn connector_paths_are_closed_and_hypomnema_is_not_an_object_write() {
+        let id = "11111111-1111-4111-8111-111111111111";
+        assert_eq!(
+            connector_path(id, ConnectorAction::Pending),
+            ("GET", format!("/api/rbq/{id}/connector/pending"))
+        );
+        assert_eq!(
+            connector_path(id, ConnectorAction::Push),
+            ("POST", format!("/api/rbq/{id}/connector/push"))
+        );
+        assert_eq!(
+            connector_path(id, ConnectorAction::Results),
+            ("POST", format!("/api/rbq/{id}/connector/results"))
+        );
+        assert_eq!(
+            connector_path(id, ConnectorAction::HypomnemaPush),
+            ("POST", format!("/api/rbq/{id}/hypomnema/push"))
+        );
+    }
 
     #[test]
     fn matching_codes_follow_dashs_formula() {
