@@ -30,10 +30,15 @@ instead of writing `$HOME` inside TOML/YAML.
 
 [`ragbaz.component.json`](ragbaz.component.json) follows ragbaz-common's 0.2.0
 component schema and Frog's typed dependency model (`install`, `runtime`,
-`build`, `debug`), as adopted by WeftMark. Frog and Mneme are **optional runtime**
-dependencies: their owner CLIs are needed only for the corresponding layers,
-which are disabled by default. Installing or building Rebeqah does not install
-either component. Tests use owner-CLI fixtures rather than sibling checkouts.
+`build`, `debug`), as adopted by WeftMark. Frog, Mneme and unit-core are
+**optional runtime** dependencies: Frog and Mneme owner CLIs are needed only for
+the corresponding layers, and the unit-core Cargo feature is off by default.
+Dash is also an optional runtime dependency: passkey pairing, the private RBQ
+repository and the Hypomnema sink are hosted there, while local-only
+synchronization needs none of them. ragbaz-common is a **build** dependency
+because it owns the canonical schema mirrored under `schemas/`. Installing or
+building Rebeqah does not install any of these components; tests use owner-CLI
+fixtures rather than sibling checkouts.
 
 External packages remain in Cargo/npm manifests, not in this component graph.
 Daily Agenda is an on-disk edition contract, not a declared component dependency
