@@ -31,6 +31,8 @@ secret-service = ["dep:keyring", "dep:chacha20poly1305"]
 unit-core = ["dep:ragbaz-unit-core"]
 
 [dependencies]
+# Portable protocol/inbox types; pin the source so clean builds need no sibling checkout.
+ragbaz-unit-core = { git = "https://github.com/tabenius/ragbaz-unit-core.git", rev = "0b9d019f84637b14867e9394c2cb60123740f537", optional = true, features = ["inbox"] }
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -66,4 +68,3 @@ libc = "0.2"
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3.6", default-features = false, features = ["async-secret-service", "async-io", "crypto-rust"], optional = true }
 chacha20poly1305 = { version = "0.10", optional = true }
-ragbaz-unit-core = { path = "../../../ragbaz-unit-core", optional = true, features = ["inbox"] }

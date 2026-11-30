@@ -1853,6 +1853,7 @@ checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 [[package]]
 name = "ragbaz-unit-core"
 version = "0.1.0"
+source = "git+https://github.com/tabenius/ragbaz-unit-core.git?rev=0b9d019f84637b14867e9394c2cb60123740f537#0b9d019f84637b14867e9394c2cb60123740f537"
 dependencies = [
  "chrono",
  "rusqlite",
