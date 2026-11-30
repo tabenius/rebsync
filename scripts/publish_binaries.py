@@ -11,9 +11,10 @@ For each tool in publish-binaries.toml:
    else the archived registry, else Frog's Cargo rule `<workdir>/target`) and
    the declared installed paths. A candidate must be executable and report
    `version` from `--version`.
-4. Ask WeftMark for passed evidence whose artifact digest equals the
-   candidate's SHA-256. Evidence bound to another commit is a refusal, not a
-   warning.
+4. Ask WeftMark for passed evidence of this exact attestation: a run of
+   `publish_binaries.py --attest TOOL` whose stdout digest equals the SHA-256
+   of the canonical attestation line (tool, version, commit, binary SHA-256).
+   Matching evidence bound to another commit is a refusal, not a warning.
 5. Skip tools whose (tool, version, sha256) is already published unless
    --republish, then call `rbq binaries publish` with credentials loaded into
    the child environment only.
@@ -193,17 +194,21 @@ def reports_version(path, version):
     return re.search(rf'(?<![\w.]){re.escape(version)}(?![\w.])', text) is not None
 
 
+def attestation_line(tool, commit, sha):
+    """Canonical `--attest` output; WeftMark records only its stdout digest."""
+    return json.dumps({'schema': 'rbq.binary-attestation.v1', 'tool': tool['name'],
+                       'version': tool['version'], 'commit': commit, 'sha256': sha},
+                      sort_keys=True, separators=(',', ':')) + '\n'
+
+
 def weftmark_evidence(repo_path):
-    """sha256 hex -> list of passed evidence records naming it as an artifact."""
+    """stdout sha256 hex -> passed WeftMark evidence records with that output."""
     payload = run_json(['weftmark', '--repo', repo_path, '--json', '--no-pager', 'evidence', 'list'])
     found = {}
     for record in (payload or {}).get('evidence', []):
-        if record.get('state') != 'passed':
-            continue
-        for artifact in record.get('artifacts', []):
-            digest = artifact.get('digest', '')
-            if digest.startswith('sha256:'):
-                found.setdefault(digest.removeprefix('sha256:'), []).append(record)
+        digest = record.get('stdout_digest')
+        if record.get('state') == 'passed' and isinstance(digest, str):
+            found.setdefault(digest, []).append(record)
     return found
 
 
@@ -224,12 +229,13 @@ def find_candidates(tool, repo_path, commit, frog_db=FROG_ARCHIVE_DB):
             candidates.append({'path': str(path), 'origin': origin, 'rejected': 'version mismatch'})
             continue
         sha = sha256_file(real)
-        records = evidence.get(sha, [])
+        expected = hashlib.sha256(attestation_line(tool, commit, sha).encode()).hexdigest()
+        records = evidence.get(expected, [])
         bound = {r.get('bound_commit_sha') for r in records}
         candidate = {'path': str(path), 'origin': origin, 'sha256': sha,
-                     'weftmark': [r['id'] for r in records]}
-        if bound and commit not in bound:
-            candidate['rejected'] = f"weftmark binds this digest to {', '.join(sorted(b[:12] for b in bound if b))}"
+                     'weftmark': [r['id'] for r in records if r.get('bound_commit_sha') == commit]}
+        if bound - {commit}:
+            candidate['rejected'] = f"weftmark binds this attestation to {', '.join(sorted(b[:12] for b in bound - {commit} if b))}"
         candidates.append(candidate)
     return candidates
 
@@ -317,6 +323,21 @@ def plan_tool(tool, args, already):
     return plan
 
 
+def attest(args):
+    tools = [t for t in load_specs(args.spec) if t['name'] == args.attest]
+    if not tools:
+        print(f'unknown tool: {args.attest}', file=sys.stderr)
+        return 2
+    args.build, args.dry_run, args.republish = False, True, True
+    try:
+        plan = plan_tool(tools[0], args, set())
+    except Refusal as refusal:
+        print(str(refusal), file=sys.stderr)
+        return 1
+    sys.stdout.write(attestation_line(tools[0], plan['commit'], plan['chosen']['sha256']))
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--spec', type=Path, default=DEFAULT_SPEC)
@@ -329,7 +350,11 @@ def main(argv=None):
     parser.add_argument('--build', action='store_true', help='compile the pinned commit when no ready binary exists')
     parser.add_argument('--republish', action='store_true', help='publish even if the digest is already listed')
     parser.add_argument('--json', action='store_true')
+    parser.add_argument('--attest', metavar='TOOL',
+                        help='verify TOOL and print its canonical attestation line (run under `weftmark evidence run`)')
     args = parser.parse_args(argv)
+    if args.attest:
+        return attest(args)
 
     tools = load_specs(args.spec)
     if args.tool:

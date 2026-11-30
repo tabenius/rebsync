@@ -1,5 +1,7 @@
 from argparse import Namespace
 import hashlib
+import io
+import json
 from pathlib import Path
 import subprocess
 import tempfile
@@ -57,13 +59,26 @@ class Fixture(unittest.TestCase):
     def built(self, version='0.2.0'):
         return executable(self.repo / 'target' / 'release' / 'demo', version)
 
-    def attest(self, path, commit, state='passed'):
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    def attest(self, path, commit, state='passed', claimed=None):
+        """Evidence as WeftMark records an `--attest` run: only the stdout digest."""
+        sha = hashlib.sha256(path.read_bytes()).hexdigest()
+        line = pb.attestation_line(self.tool, claimed or self.old, sha)
         self.evidence.append({'id': 'ev1', 'state': state, 'bound_commit_sha': commit,
-                              'artifacts': [{'digest': f'sha256:{digest}'}]})
+                              'stdout_digest': hashlib.sha256(line.encode()).hexdigest()})
 
 
 class PublishBinariesTests(Fixture):
+    def test_attest_prints_canonical_line_the_matcher_recomputes(self):
+        binary = self.built()
+        spec = self.head / 'spec.toml'
+        spec.write_text('[[tool]]\n' + ''.join(f'{k} = {json.dumps(v)}\n' for k, v in self.tool.items()))
+        out = io.StringIO()
+        with patch('sys.stdout', out):
+            self.assertEqual(pb.main(['--spec', str(spec), '--attest', 'demo', '--frog-db', str(self.head / 'none.db')]), 0)
+        sha = hashlib.sha256(binary.read_bytes()).hexdigest()
+        self.assertEqual(out.getvalue(), pb.attestation_line(self.tool, self.old, sha))
+        self.assertEqual(json.loads(out.getvalue())['commit'], self.old)
+
     def test_pins_rev_not_moved_head_and_uses_frog_cargo_rule(self):
         self.built()
         plan = pb.plan_tool(self.tool, self.args, set())
