@@ -2261,7 +2261,9 @@ fn status_action(
         let value = status::collect_preservation(config, &storage)?;
         println!("{}", serde_json::to_string_pretty(&value)?);
         let attention = value["layers"].as_array().is_some_and(|layers| {
-            layers.iter().any(|item| matches!(item["state"].as_str(), Some("incomplete" | "unavailable")))
+            layers
+                .iter()
+                .any(|item| matches!(item["state"].as_str(), Some("incomplete" | "unavailable")))
         });
         return Ok(if attention { 2 } else { 0 });
     }
@@ -2552,8 +2554,17 @@ fn entry() -> Result<i32> {
         Some(Action::Binaries { command }) => {
             return binaries_action(&config.config, command, cli.json);
         }
-        Some(Action::Status { watch, preservation_export }) => {
-            return status_action(&config.config, watch, cli.json, cli.verbose, preservation_export);
+        Some(Action::Status {
+            watch,
+            preservation_export,
+        }) => {
+            return status_action(
+                &config.config,
+                watch,
+                cli.json,
+                cli.verbose,
+                preservation_export,
+            );
         }
         Some(Action::ResticServe(args)) => return restic_serve(&config.config, &args),
         Some(Action::Serve {
