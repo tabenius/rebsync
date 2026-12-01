@@ -30,10 +30,19 @@ pub struct Request {
 
 impl Request {
     pub fn validate(&self) -> io::Result<()> {
-        check(self.schema == "rbq.stream-read.v1" && hex(&self.grant, 32), "invalid request identity")?;
-        check(self.length <= MAX_RANGE && self.offset <= MAX_SAFE
-            && self.offset.checked_add(self.length).is_some_and(|end| end <= MAX_SAFE),
-            "invalid range")
+        check(
+            self.schema == "rbq.stream-read.v1" && hex(&self.grant, 32),
+            "invalid request identity",
+        )?;
+        check(
+            self.length <= MAX_RANGE
+                && self.offset <= MAX_SAFE
+                && self
+                    .offset
+                    .checked_add(self.length)
+                    .is_some_and(|end| end <= MAX_SAFE),
+            "invalid range",
+        )
     }
 }
 
@@ -89,13 +98,21 @@ pub fn send_request(out: &mut impl Write, request: &Request) -> io::Result<()> {
 
 /// One request per connection. No authorization by possession of a grant ID
 /// alone: the caller must establish a trusted IPC channel first.
-pub fn serve_one(input: &mut impl Read, out: &mut impl Write, grant: &str, source: &mut impl Source) -> io::Result<Report> {
+pub fn serve_one(
+    input: &mut impl Read,
+    out: &mut impl Write,
+    grant: &str,
+    source: &mut impl Source,
+) -> io::Result<Report> {
     let result = (|| {
         let (kind, bytes) = read_frame(input, MAX_HEADER)?;
         check(kind == 1, "expected request")?;
         let req: Request = decode(&bytes)?;
         req.validate()?;
-        check(req.grant == grant && req.offset + req.length <= source.size(), "range or grant denied")?;
+        check(
+            req.grant == grant && req.offset + req.length <= source.size(),
+            "range or grant denied",
+        )?;
         json_frame(out, 2, &req)?;
         let mut hash = Sha256::new();
         let mut done = 0;
@@ -108,13 +125,18 @@ pub fn serve_one(input: &mut impl Read, out: &mut impl Write, grant: &str, sourc
             done += count as u64;
         }
         let report = Report {
-            schema: "rbq.stream-report.v1".into(), grant: req.grant,
-            offset: req.offset, length: done, sha256: format!("{:x}", hash.finalize()),
+            schema: "rbq.stream-report.v1".into(),
+            grant: req.grant,
+            offset: req.offset,
+            length: done,
+            sha256: format!("{:x}", hash.finalize()),
         };
         json_frame(out, 4, &report)?;
         Ok(report)
     })();
-    if result.is_err() { let _ = write_frame(out, 5, b"stream failed"); }
+    if result.is_err() {
+        let _ = write_frame(out, 5, b"stream failed");
+    }
     result
 }
 
@@ -122,18 +144,32 @@ pub fn serve_one(input: &mut impl Read, out: &mut impl Write, grant: &str, sourc
 /// this function succeeds. A matching trailer checks transmission integrity,
 /// not source authenticity; pass an independently trusted expected range
 /// digest if available, or verify the assembled whole object separately.
-pub fn receive(input: &mut impl Read, staging: &mut impl Write, req: &Request, expected_sha256: Option<&str>) -> io::Result<Report> {
+pub fn receive(
+    input: &mut impl Read,
+    staging: &mut impl Write,
+    req: &Request,
+    expected_sha256: Option<&str>,
+) -> io::Result<Report> {
     req.validate()?;
-    check(expected_sha256.is_none_or(|s| hex(s, 64)), "invalid expected digest")?;
+    check(
+        expected_sha256.is_none_or(|s| hex(s, 64)),
+        "invalid expected digest",
+    )?;
     let (kind, bytes) = read_frame(input, MAX_HEADER)?;
-    check(kind == 2 && decode::<Request>(&bytes)? == *req, "stream identity mismatch")?;
+    check(
+        kind == 2 && decode::<Request>(&bytes)? == *req,
+        "stream identity mismatch",
+    )?;
     let mut hash = Sha256::new();
     let mut done = 0_u64;
     loop {
         let (kind, bytes) = read_frame(input, BLOCK)?;
         match kind {
             3 => {
-                check(!bytes.is_empty() && bytes.len() as u64 <= req.length - done, "invalid data length")?;
+                check(
+                    !bytes.is_empty() && bytes.len() as u64 <= req.length - done,
+                    "invalid data length",
+                )?;
                 staging.write_all(&bytes)?;
                 hash.update(&bytes);
                 done += bytes.len() as u64;
@@ -141,10 +177,16 @@ pub fn receive(input: &mut impl Read, staging: &mut impl Write, req: &Request, e
             4 => {
                 let report: Report = decode(&bytes)?;
                 let digest = format!("{:x}", hash.finalize());
-                check(report.schema == "rbq.stream-report.v1" && report.grant == req.grant
-                    && report.offset == req.offset && report.length == req.length
-                    && done == req.length && report.sha256 == digest
-                    && expected_sha256.is_none_or(|s| s == digest), "stream verification failed")?;
+                check(
+                    report.schema == "rbq.stream-report.v1"
+                        && report.grant == req.grant
+                        && report.offset == req.offset
+                        && report.length == req.length
+                        && done == req.length
+                        && report.sha256 == digest
+                        && expected_sha256.is_none_or(|s| s == digest),
+                    "stream verification failed",
+                )?;
                 staging.flush()?;
                 return Ok(report);
             }
@@ -158,14 +200,21 @@ mod tests {
     use super::*;
     struct Bytes(Vec<u8>);
     impl Source for Bytes {
-        fn size(&self) -> u64 { self.0.len() as u64 }
+        fn size(&self) -> u64 {
+            self.0.len() as u64
+        }
         fn read_at(&mut self, offset: u64, length: usize) -> io::Result<Vec<u8>> {
             assert!(length <= BLOCK);
             Ok(self.0[offset as usize..offset as usize + length].to_vec())
         }
     }
     fn request() -> Request {
-        Request { schema: "rbq.stream-read.v1".into(), grant: "a".repeat(32), offset: 3, length: BLOCK as u64 + 4 }
+        Request {
+            schema: "rbq.stream-read.v1".into(),
+            grant: "a".repeat(32),
+            offset: 3,
+            length: BLOCK as u64 + 4,
+        }
     }
     #[test]
     fn bounded_stream_and_truncation() -> io::Result<()> {
@@ -174,19 +223,51 @@ mod tests {
         let mut request_bytes = vec![];
         send_request(&mut request_bytes, &req)?;
         let mut response = vec![];
-        let report = serve_one(&mut &request_bytes[..], &mut response, &req.grant, &mut source)?;
+        let report = serve_one(
+            &mut &request_bytes[..],
+            &mut response,
+            &req.grant,
+            &mut source,
+        )?;
         let mut stage = vec![];
-        assert_eq!(receive(&mut &response[..], &mut stage, &req, Some(&report.sha256))?, report);
+        assert_eq!(
+            receive(&mut &response[..], &mut stage, &req, Some(&report.sha256))?,
+            report
+        );
         assert_eq!(stage, vec![7; BLOCK + 4]);
-        assert!(receive(&mut &response[..response.len()-1], &mut vec![], &req, None).is_err());
+        assert!(
+            receive(
+                &mut &response[..response.len() - 1],
+                &mut vec![],
+                &req,
+                None
+            )
+            .is_err()
+        );
         assert!(receive(&mut &response[..], &mut vec![], &req, Some(&"f".repeat(64))).is_err());
-        assert!(serve_one(&mut &request_bytes[..], &mut vec![], &"b".repeat(32), &mut source).is_err());
+        assert!(
+            serve_one(
+                &mut &request_bytes[..],
+                &mut vec![],
+                &"b".repeat(32),
+                &mut source
+            )
+            .is_err()
+        );
         Ok(())
     }
     #[test]
     fn oversized_header_rejected_before_allocation() {
         let mut raw = vec![1];
         raw.extend_from_slice(&u32::MAX.to_be_bytes());
-        assert!(serve_one(&mut &raw[..], &mut vec![], &"a".repeat(32), &mut Bytes(vec![])).is_err());
+        assert!(
+            serve_one(
+                &mut &raw[..],
+                &mut vec![],
+                &"a".repeat(32),
+                &mut Bytes(vec![])
+            )
+            .is_err()
+        );
     }
 }
