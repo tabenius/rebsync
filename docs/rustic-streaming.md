@@ -46,3 +46,16 @@ browser WASM and WASI, and probes the full native stack separately.
 The existing desktop interoperability fixture remains. Versions of
 Rustic are directly pinned; the evaluation still generates its
 transitive lock per run. Do not change the production engine yet.
+
+## RBQ client
+
+`rbq stream-read --worker /absolute/path/rbq-rustic-worker --grant-file
+/absolute/private/grant.json --grant <opaque-id> --offset 0 --length N
+--sha256 <independently-known-range-digest> --into /private/new-file`
+uses inherited pipes, stages output, checks the independent range digest
+and worker exit, refuses trailing bytes and existing targets, and applies
+an explicit time limit (default 60 seconds). The worker is an explicitly
+trusted local executable, not an arbitrary command supplied by a remote
+client. The protocol crate lives in the main Cargo workspace and is also
+shared with the native evaluation. Publication does not claim directory
+fsync or whole-file recovery for partial ranges.

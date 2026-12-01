@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'evaluations/backup-engine/**'
+      - 'crates/rbq-stream-wire/**'
+      - 'crates/rebsync-cli/src/stream_cli.rs'
       - '.github/workflows/rustic-portability.yml'
   workflow_dispatch:
 permissions:
@@ -15,10 +17,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown,wasm32-wasip1
-      - run: cargo generate-lockfile --manifest-path evaluations/backup-engine/Cargo.toml
-      - run: cargo test --locked --manifest-path evaluations/backup-engine/wire/Cargo.toml
-      - run: cargo check --locked --manifest-path evaluations/backup-engine/wire/Cargo.toml --target wasm32-unknown-unknown
-      - run: cargo check --locked --manifest-path evaluations/backup-engine/wire/Cargo.toml --target wasm32-wasip1
+      - run: cargo test --locked --manifest-path crates/rbq-stream-wire/Cargo.toml
+      - run: cargo check --locked --manifest-path crates/rbq-stream-wire/Cargo.toml --target wasm32-unknown-unknown
+      - run: cargo check --locked --manifest-path crates/rbq-stream-wire/Cargo.toml --target wasm32-wasip1
   android-native:
     runs-on: ubuntu-latest
     strategy:

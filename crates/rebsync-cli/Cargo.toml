@@ -23,6 +23,8 @@ name = "rebsync"
 path = "src/rebsync.rs"
 
 [dependencies]
+rbq-stream-wire = { path = "../rbq-stream-wire" }
+wait-timeout = "0.2"
 rebsync-core = { path = "../rebsync-core", default-features = false }
 anyhow.workspace = true
 serde_json.workspace = true

@@ -7,10 +7,9 @@ default-run = "rbq-rustic-evaluation"
 
 # Isolate the experiment from the production dependency lock until validated.
 [workspace]
-members = ["wire"]
 
 [dependencies]
-rbq-stream-wire = { path = "wire" }
+rbq-stream-wire = { path = "../../crates/rbq-stream-wire" }
 anyhow = "1"
 rebsync-core = { path = "../../crates/rebsync-core", default-features = false }
 rustic_core = { version = "=0.14.0", default-features = false }

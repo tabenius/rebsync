@@ -9,6 +9,7 @@ mod artifacts_cli;
 mod completions;
 mod dash_cli;
 mod repository_cli;
+mod stream_cli;
 mod ui;
 
 #[derive(Parser)]
@@ -107,6 +108,8 @@ enum CompletionAction {
 }
 #[derive(Subcommand)]
 enum Action {
+    /// Read a granted snapshot range through an owner-launched local worker.
+    StreamRead(stream_cli::StreamArgs),
     /// Plan an evacuation from a private, explicitly classified inventory. No transfer.
     Evacuate {
         /// Versioned JSON inventory, authorized destination and transport budget.
@@ -2429,6 +2432,7 @@ fn entry() -> Result<i32> {
                         | Action::Dash(_)
                         | Action::Artifacts(_)
                         | Action::Evacuate { .. }
+                        | Action::StreamRead(_)
                 )
             ),
         cli.json,
@@ -2472,6 +2476,9 @@ fn entry() -> Result<i32> {
     }
     if let Some(Action::Dash(args)) = &cli.command {
         return dash_cli::run(args);
+    }
+    if let Some(Action::StreamRead(args)) = &cli.command {
+        return stream_cli::run(args);
     }
     if let Some(Action::Evacuate { plan }) = &cli.command {
         use std::io::Read;
@@ -2581,7 +2588,9 @@ fn entry() -> Result<i32> {
         Some(Action::Binaries { command }) => {
             return binaries_action(&config.config, command, cli.json);
         }
-        Some(Action::Evacuate { .. }) => unreachable!("handled before config"),
+        Some(Action::Evacuate { .. }) | Some(Action::StreamRead(_)) => {
+            unreachable!("handled before config")
+        }
         Some(Action::Status {
             watch,
             preservation_export,
