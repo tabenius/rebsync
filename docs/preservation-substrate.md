@@ -109,3 +109,30 @@ layer-local closure and retention; do not extend their admissible namespace.
 No automatic migration, garbage collection, configuration, peer publication,
 or production switch is part of S1. Reusing an identical local chunk is not
 proof that the containing artifact, snapshot or remote mirror is recoverable.
+
+## S2 fixed-v1 reconstruction (implemented API)
+
+The [recipe schema](../contracts/blob-recipe.v1.schema.json) and
+[known-byte vector](../contracts/blob-recipe.v1.vectors.json) define the
+first reconstruction profile. Domain, whole original-byte SHA-256, total
+size, fixed chunk size and ordered validated chunk references are explicit.
+The maximum is 262144 chunks and 64 MiB per chunk; default recommendation
+4 MiB. Empty input has no chunks and the SHA-256 of empty bytes.
+
+Recipe identity is SHA-256 over this exact binary concatenation: ASCII
+`rbq.blob-recipe.v1\0fixed-v1\0` (NUL delimiters), 32 ASCII hex domain,
+64 ASCII hex whole digest, then size, fixed chunk bytes and count as
+unsigned 64-bit big-endian integers. For each ordered chunk append 64
+ASCII hex digest and unsigned 64-bit big-endian length. JSON whitespace
+and field order are not identity. Domains of all chunks must match, every
+nonfinal chunk must have the configured length, and lengths sum exactly.
+Whole digest is verified after reconstructing the ordered original bytes.
+JSON Schema alone cannot enforce these arithmetic constraints.
+
+`blob::ingest` reads one fixed chunk at a time, publishes via CAS and returns
+the recipe; failure may leave unreferenced immutable chunks. It does not
+publish an owner root or claim application consistency. `blob::verify`
+checks all chunk and whole-file digests; `blob::restore_new` stages in an
+existing trusted destination directory and never overwrites a target.
+It does not claim directory durability, independent recovery or remote
+verification. No v1 layer migration, remote endpoint or GC is enabled.
