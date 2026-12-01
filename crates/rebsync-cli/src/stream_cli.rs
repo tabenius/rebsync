@@ -105,7 +105,8 @@ pub fn run(args: &StreamArgs) -> Result<i32> {
             send_request_with_policy(&mut input, &req, policy)?;
             drop(input);
             let mut stage = stage;
-            let report = receive_with_policy(&mut output, &mut stage, &req, Some(&expected), policy)?;
+            let report =
+                receive_with_policy(&mut output, &mut stage, &req, Some(&expected), policy)?;
             let mut trailing = [0; 1];
             ensure!(output.read(&mut trailing)? == 0, "trailing stream data");
             stage.as_file().sync_all()?;
