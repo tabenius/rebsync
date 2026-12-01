@@ -98,6 +98,14 @@ pub struct ChunkPut {
     pub created: bool,
 }
 
+/// A selected original-byte chunk source. Implementations may resolve loose
+/// objects, verified pack slices or another trusted storage representation.
+/// The blob reconstruction layer independently checks lengths and digests.
+pub trait ChunkSource {
+    fn domain(&self) -> &str;
+    fn read_chunk(&self, reference: &ChunkRef) -> Result<Vec<u8>>;
+}
+
 /// A capability-scoped view of a trusted backend. The backend must enforce
 /// immutable objects against all other writers. This view cannot prevent raw
 /// ObjectStorage users from deleting or replacing objects.
@@ -201,6 +209,16 @@ impl<'a> Cas<'a> {
         };
         self.verify(&reference)?;
         Ok(ChunkPut { reference, created })
+    }
+}
+
+impl ChunkSource for Cas<'_> {
+    fn domain(&self) -> &str {
+        self.domain()
+    }
+
+    fn read_chunk(&self, reference: &ChunkRef) -> Result<Vec<u8>> {
+        self.read_verified(reference)
     }
 }
 

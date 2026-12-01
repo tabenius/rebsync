@@ -1,6 +1,7 @@
 //! Portable fixed-size reconstruction recipes over the immutable CAS.
 //! The caller owns root publication, authorization, retention and durability.
-use crate::cas::{Cas, ChunkRef, MAX_CHUNK_BYTES};
+use crate::cas::{Cas, ChunkRef, ChunkSource, MAX_CHUNK_BYTES};
+use crate::{ObjectKey, ObjectStorage, PutOutcome, StorageError};
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -124,12 +125,14 @@ pub fn ingest(cas: &Cas<'_>, mut input: impl Read, chunk_bytes: u64) -> Result<B
     Ok(recipe)
 }
 
-fn reconstruct(cas: &Cas<'_>, recipe: &BlobRecipe, mut output: impl Write) -> Result<()> {
+fn reconstruct(source: &dyn ChunkSource, recipe: &BlobRecipe, mut output: impl Write) -> Result<()> {
     recipe.validate()?;
-    ensure!(cas.domain() == recipe.domain, "wrong CAS domain");
+    ensure!(source.domain() == recipe.domain, "wrong CAS domain");
     let mut hash = Sha256::new();
     for chunk in &recipe.chunks {
-        let bytes = cas.read_verified(chunk)?;
+        let bytes = source.read_chunk(chunk)?;
+        ensure!(bytes.len() as u64 == chunk.size(), "chunk size mismatch");
+        ensure!(format!("{:x}", Sha256::digest(&bytes)) == chunk.sha256(), "chunk digest mismatch");
         hash.update(&bytes);
         output.write_all(&bytes)?;
     }
@@ -140,21 +143,95 @@ fn reconstruct(cas: &Cas<'_>, recipe: &BlobRecipe, mut output: impl Write) -> Re
     Ok(())
 }
 
-pub fn verify(cas: &Cas<'_>, recipe: &BlobRecipe) -> Result<()> {
-    reconstruct(cas, recipe, std::io::sink())
+pub fn verify(source: &dyn ChunkSource, recipe: &BlobRecipe) -> Result<()> {
+    reconstruct(source, recipe, std::io::sink())
 }
 
 /// Reconstruct into a private temporary file and publish only verified bytes.
 /// Existing destinations are never replaced. The target directory must be
 /// trusted and already exist. Directory durability is not claimed.
-pub fn restore_new(cas: &Cas<'_>, recipe: &BlobRecipe, target: &Path) -> Result<()> {
+pub fn restore_new(source: &dyn ChunkSource, recipe: &BlobRecipe, target: &Path) -> Result<()> {
     let parent = target.parent().filter(|p| !p.as_os_str().is_empty());
     let parent = parent.unwrap_or_else(|| Path::new("."));
     let mut temp = tempfile::NamedTempFile::new_in(parent)?;
-    reconstruct(cas, recipe, &mut temp)?;
+    reconstruct(source, recipe, &mut temp)?;
     temp.as_file().sync_all()?;
     temp.persist_noclobber(target)?;
     Ok(())
+}
+
+/// Domain-bound immutable recipe catalog, not an ownership/root index.
+/// No listing, pruning, remote endpoint or implicit fallback.
+pub struct RecipeStore<'a> {
+    storage: &'a dyn ObjectStorage,
+    domain: String,
+}
+
+impl<'a> RecipeStore<'a> {
+    pub fn new(storage: &'a dyn ObjectStorage, domain: &str) -> Result<Self> {
+        Cas::new(storage, domain)?;
+        Ok(Self {
+            storage,
+            domain: domain.into(),
+        })
+    }
+
+    fn key(&self, id: &str) -> Result<ObjectKey> {
+        ChunkRef::new(&self.domain, id, 1)?;
+        Ok(ObjectKey::parse(&format!(
+            "cas/v1/domains/{}/recipes/sha256/{}/{}.json",
+            self.domain, &id[..2], id
+        ))?)
+    }
+
+    /// Check the exact recipe identity and selected domain before return.
+    /// Referenced chunk availability must still be verified separately.
+    pub fn load(&self, id: &str) -> Result<BlobRecipe> {
+        let key = self.key(id)?;
+        ensure!(self.storage.capabilities().range_reads, "range reads required");
+        let size = self.storage.head(&key)?.size;
+        ensure!(
+            size > 0 && size <= MAX_RECIPE_BYTES as u64,
+            "invalid recipe object size"
+        );
+        let mut bytes = Vec::with_capacity(size as usize);
+        let mut start = 0;
+        while start < size {
+            let end = (start + 1024 * 1024).min(size);
+            let block = self.storage.get_range(&key, start..end)?;
+            ensure!(block.len() as u64 == end - start, "invalid recipe range");
+            bytes.extend_from_slice(&block);
+            start = end;
+        }
+        let recipe = BlobRecipe::from_json(&bytes)?;
+        ensure!(recipe.domain == self.domain && recipe.recipe_id()? == id, "recipe identity mismatch");
+        Ok(recipe)
+    }
+
+    /// Publish only after reconstructing the complete original bytes through
+    /// the selected local loose CAS. An alternative chunk source may be used
+    /// for reads, but cannot yet authorize publishing a new catalog record.
+    /// A returned ID is not a retained root or remote durability receipt.
+    pub fn publish(&self, recipe: &BlobRecipe) -> Result<(String, bool)> {
+        let caps = self.storage.capabilities();
+        ensure!(caps.atomic_create_if_absent && caps.range_reads, "atomic create and ranges required");
+        let cas = Cas::new(self.storage, &self.domain)?;
+        verify(&cas, recipe)?;
+        let id = recipe.recipe_id()?;
+        let key = self.key(&id)?;
+        let bytes = serde_json::to_vec(recipe)?;
+        ensure!(bytes.len() <= MAX_RECIPE_BYTES, "recipe byte limit exceeded");
+        let created = match self.storage.head(&key) {
+            Ok(_) => false,
+            Err(StorageError::NotFound(_)) => matches!(
+                self.storage.put_if_absent(&key, &bytes)?,
+                PutOutcome::Created(_)
+            ),
+            Err(error) => return Err(error.into()),
+        };
+        ensure!(self.load(&id)? == *recipe, "stored recipe differs");
+        Ok((id, created))
+    }
 }
 
 #[cfg(test)]
@@ -183,6 +260,11 @@ mod tests {
         let b = ingest(&cas, &data[..], 4)?;
         assert_eq!(a.sha256, b.sha256);
         assert_ne!(a.recipe_id()?, b.recipe_id()?);
+        let recipes = RecipeStore::new(&storage, DOMAIN)?;
+        let (id, created) = recipes.publish(&a)?;
+        assert!(created);
+        assert_eq!(recipes.publish(&a)?, (id.clone(), false));
+        assert_eq!(recipes.load(&id)?, a);
         verify(&cas, &a)?;
         verify(&cas, &b)?;
         let target = root.path().join("restored");
@@ -194,6 +276,11 @@ mod tests {
         let bad = root.path().join("bad");
         assert!(restore_new(&cas, &tampered, &bad).is_err());
         assert!(!bad.exists());
+        assert!(recipes.publish(&tampered).is_err());
+        let missing = a.chunks[0].key()?;
+        storage.delete(&missing)?;
+        assert!(recipes.publish(&a).is_err());
+        assert_eq!(recipes.load(&id)?, a);
         let empty = ingest(&cas, &b""[..], 4)?;
         verify(&cas, &empty)?;
         assert!(empty.chunks.is_empty());
