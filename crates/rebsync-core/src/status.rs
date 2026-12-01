@@ -311,10 +311,7 @@ pub fn publish_preservation(
     }
     let report = collect_preservation(config, storage)?;
     let bytes = serde_json::to_vec_pretty(&report)?;
-    anyhow::ensure!(
-        bytes.len() < 16_384,
-        "preservation report exceeds 16 KiB"
-    );
+    anyhow::ensure!(bytes.len() < 16_384, "preservation report exceeds 16 KiB");
     let mut temporary = tempfile::NamedTempFile::new_in(directory)?;
     temporary.write_all(&bytes)?;
     temporary.write_all(b"\n")?;
