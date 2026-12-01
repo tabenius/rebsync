@@ -38,7 +38,7 @@ unit-core = ["rebsync-core/unit-core", "dep:ragbaz-unit-core"]
 
 [dependencies]
 rebsync-core = { path = "../rebsync-core" }
-ragbaz-unit-core = { git = "https://github.com/tabenius/ragbaz-unit-core.git", rev = "0b9d019f84637b14867e9394c2cb60123740f537", optional = true, features = ["inbox"] }
+ragbaz-unit-core = { git = "https://github.com/tabenius/ragbaz-unit-core.git", rev = "84857388b4a25d5455a43e156c5e689f3bdcfa58", optional = true, features = ["native", "inbox"] }
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true

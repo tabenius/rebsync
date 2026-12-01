@@ -88,7 +88,7 @@ jobs:
   core-wasm:
     # Core stays free of processes, sockets and native-only dependencies;
     # host I/O lives in rbq-native.
-    # unit-core is excluded: ragbaz-unit-core pulls sqlite and uuid upstream.
+    # unit-core is portable here: the SQLite inbox is rbq-native's.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -98,3 +98,5 @@ jobs:
       - run: cargo check -p rebsync-core --no-default-features --target wasm32-wasip2 --locked
       - run: cargo check -p rebsync-core --no-default-features --target wasm32-unknown-unknown --locked
       - run: cargo test -p rebsync-core --no-default-features --locked
+      - run: cargo check -p rebsync-core --no-default-features --features unit-core --target wasm32-wasip2 --locked
+      - run: cargo check -p rebsync-core --no-default-features --features unit-core --target wasm32-unknown-unknown --locked
