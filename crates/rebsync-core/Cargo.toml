@@ -12,7 +12,7 @@ unit-core = ["dep:ragbaz-unit-core"]
 
 [dependencies]
 # Portable protocol types; pin the source so clean builds need no sibling checkout.
-ragbaz-unit-core = { git = "https://github.com/tabenius/ragbaz-unit-core.git", rev = "84857388b4a25d5455a43e156c5e689f3bdcfa58", optional = true, default-features = false }
+ragbaz-unit-core = { git = "https://github.com/tabenius/ragbaz-unit-core.git", rev = "04f0894258dc613010591ada8ef8119af5c113ef", optional = true, default-features = false }
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
