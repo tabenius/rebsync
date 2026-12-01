@@ -1,0 +1,314 @@
+// Review-stage host interfaces, not an implemented service or legacy wire replacement.
+package ragbaz:substrate@0.1.0;
+
+interface values {
+    type digest = string;
+    type identifier = string;
+    type bytes = list<u8>;
+
+    enum error-code {
+        invalid-input,
+        denied,
+        not-found,
+        conflict,
+        unsupported,
+        exhausted,
+        unavailable,
+        integrity-failed,
+        cancelled,
+        uncertain,
+    }
+
+    record service-error {
+        code: error-code,
+        retryable: bool,
+    }
+
+    record chunk-ref {
+        domain: identifier,
+        sha256: digest,
+        size: u64,
+    }
+
+    record fixed-recipe {
+        domain: identifier,
+        sha256: digest,
+        size: u64,
+        chunk-bytes: u64,
+        chunks: list<chunk-ref>,
+    }
+
+    record raw-pack-index {
+        domain: identifier,
+        sha256: digest,
+        size: u64,
+        chunks: list<chunk-ref>,
+    }
+
+    record packed-location {
+        pack-sha256: digest,
+        pack-size: u64,
+        offset: u64,
+    }
+
+    variant raw-location {
+        loose,
+        packed(packed-location),
+    }
+
+    record raw-placement {
+        store-id: identifier,
+        chunk: chunk-ref,
+        location: raw-location,
+    }
+
+    record range-request {
+        offset: u64,
+        length: u64,
+    }
+
+    record range-report {
+        offset: u64,
+        length: u64,
+        sha256: digest,
+    }
+
+    record write-receipt {
+        reference: chunk-ref,
+        created: bool,
+    }
+
+    record backend-capabilities {
+        atomic-create-if-absent: bool,
+        bounded-range-read: bool,
+        durable-publication: bool,
+        resumable: bool,
+        maximum-object-bytes: option<u64>,
+    }
+
+    /// Limits are chosen by a host/destination policy. None means unspecified,
+    /// not infinite capacity; the host can refuse a request with exhausted.
+    record transport-policy {
+        preferred-read-bytes: option<u64>,
+        maximum-call-bytes: option<u64>,
+        maximum-operation-bytes: option<u64>,
+        deadline-ms: option<u64>,
+    }
+}
+
+interface content-read {
+    use values.{bytes, identifier, digest, service-error, chunk-ref,
+        fixed-recipe, raw-placement, range-request, range-report,
+        backend-capabilities, transport-policy};
+
+    variant read-event {
+        data(bytes),
+        end(range-report),
+    }
+
+    /// Read grant is bound to an immutable authorized object. No raw file
+    /// path, arbitrary storage key, URL, or credentials may be supplied.
+    resource read-session {
+        policy: func() -> transport-policy;
+        progress: func() -> u64;
+        /// Credit is an upper bound supplied by the consumer, not a frame size.
+        /// Host may return fewer bytes. It must not return empty data indefinitely.
+        read: func(credit: u64) -> result<read-event, service-error>;
+        cancel: func();
+    }
+
+    resource reader {
+        domain: func() -> identifier;
+        capabilities: func() -> backend-capabilities;
+        load-recipe: func(recipe-id: digest) -> result<fixed-recipe, service-error>;
+        verify-chunk: func(reference: chunk-ref) -> result<_, service-error>;
+        open-chunk: func(reference: chunk-ref, range: range-request) -> result<read-session, service-error>;
+        /// Physical placement is a hint, not an independent authorization.
+        open-placement: func(placement: raw-placement, range: range-request) -> result<read-session, service-error>;
+        open-blob: func(recipe-id: digest, range: range-request) -> result<read-session, service-error>;
+    }
+
+    /// Returns only an already enrolled, caller-scoped capability.
+    selected-reader: func() -> result<reader, service-error>;
+}
+
+interface content-write {
+    use values.{bytes, identifier, digest, service-error, chunk-ref, fixed-recipe,
+        raw-pack-index, write-receipt, transport-policy};
+
+    resource staging {
+        policy: func() -> transport-policy;
+        progress: func() -> u64;
+        /// Appends at current logical offset, no arbitrary overwrite.
+        /// Returns accepted count; caller retries remaining bytes.
+        append: func(data: bytes) -> result<u64, service-error>;
+        /// Verify exact expected digest and length, publish immutably.
+        commit: func() -> result<write-receipt, service-error>;
+        abort: func();
+    }
+
+    resource writer {
+        domain: func() -> identifier;
+        stage-chunk: func(expected: chunk-ref) -> result<staging, service-error>;
+        publish-recipe: func(recipe: fixed-recipe) -> result<digest, service-error>;
+        publish-pack: func(index: raw-pack-index) -> result<digest, service-error>;
+    }
+
+    /// This capability must be granted independently of reader.
+    selected-writer: func() -> result<writer, service-error>;
+}
+
+interface evidence {
+    use values.{identifier, digest, service-error};
+
+    enum observation-kind {
+        chunk-verified,
+        blob-verified,
+        snapshot-readable,
+        repository-checked,
+        restore-compared,
+        checkpoint,
+    }
+
+    record receipt-body {
+        chain: identifier,
+        sequence: u64,
+        previous: option<digest>,
+        subject: digest,
+        evidence: digest,
+        event: observation-kind,
+        observed-ms: u64,
+    }
+
+    record signed-receipt {
+        body: receipt-body,
+        signer: digest,
+        signature: string,
+    }
+
+    record checkpoint {
+        domain: identifier,
+        chain: identifier,
+        sequence: u64,
+        body-id: digest,
+        signer: digest,
+    }
+
+    resource chain-reader {
+        verify-checkpoint: func(expected: checkpoint) -> result<signed-receipt, service-error>;
+        load: func(sequence: u64) -> result<signed-receipt, service-error>;
+    }
+
+    resource chain-writer {
+        /// No key export. Expected predecessor is explicit, None only for genesis.
+        append: func(expected: option<checkpoint>, entry: signed-receipt) -> result<checkpoint, service-error>;
+    }
+
+    selected-chain-reader: func() -> result<chain-reader, service-error>;
+    selected-chain-writer: func() -> result<chain-writer, service-error>;
+}
+
+interface transfer {
+    use values.{identifier, digest, bytes, service-error, chunk-ref,
+        fixed-recipe, transport-policy, write-receipt};
+
+    record intent {
+        session: identifier,
+        destination: identifier,
+        domain: identifier,
+        recipe-id: digest,
+        representation-sha256: digest,
+        size: u64,
+    }
+
+    record prefix-checkpoint {
+        intent-id: digest,
+        prefix-chunks: u64,
+        prefix-bytes: u64,
+        prefix-sha256: digest,
+        complete: bool,
+    }
+
+    resource receiver {
+        policy: func() -> transport-policy;
+        /// A logical recipe chunk, not a transport frame. Host may stage
+        /// incrementally through a separate staging capability.
+        receive-chunk: func(index: u64, data: bytes) -> result<write-receipt, service-error>;
+        checkpoint: func(prefix-chunks: u64) -> result<prefix-checkpoint, service-error>;
+        verify-checkpoint: func(expected: prefix-checkpoint) -> result<_, service-error>;
+        finalize: func() -> result<digest, service-error>;
+        abort: func();
+    }
+
+    /// Intent is validated against host-selected destination and domain.
+    open-receiver: func(request: intent, recipe: fixed-recipe) -> result<receiver, service-error>;
+}
+
+interface backup {
+    use values.{identifier, digest, service-error};
+
+    enum engine-kind { rustic-native, restic-cli }
+
+    record snapshot-observation {
+        engine: engine-kind,
+        snapshot-id: digest,
+        tree-id: digest,
+    }
+
+    record recovery-comparison {
+        engine: engine-kind,
+        snapshot-id: digest,
+        repository: identifier,
+        expected-sha256: digest,
+        restored-sha256: digest,
+        missing: u64,
+        extra: u64,
+        changed: u64,
+        matched: bool,
+    }
+
+    resource staged-source {
+        /// Expected inventory is retained separately and verified by host.
+        expected-inventory: func() -> result<digest, service-error>;
+    }
+
+    resource backup-job {
+        poll: func() -> result<option<snapshot-observation>, service-error>;
+        cancel: func() -> result<_, service-error>;
+    }
+
+    resource recovery-job {
+        poll: func() -> result<option<recovery-comparison>, service-error>;
+        cancel: func() -> result<_, service-error>;
+    }
+
+    resource repository-reader {
+        engine: func() -> engine-kind;
+        observe-snapshot: func(snapshot-id: digest) -> result<snapshot-observation, service-error>;
+        /// Host chooses independent private staging and expected inventory.
+        start-recovery-comparison: func(snapshot-id: digest, expected: digest) -> result<recovery-job, service-error>;
+    }
+
+    resource repository-writer {
+        /// No automatic engine failover on uncertain write. No prune or init.
+        start-backup: func(source: staged-source, tag: string) -> result<backup-job, service-error>;
+    }
+
+    selected-source: func() -> result<staged-source, service-error>;
+    selected-repository-reader: func() -> result<repository-reader, service-error>;
+    selected-repository-writer: func() -> result<repository-writer, service-error>;
+}
+
+/// Host owns privileges. Worlds should import the minimum interface set.
+/// This full composition world is for build validation, not a policy default.
+world substrate-client {
+    import content-read;
+    import content-write;
+    import evidence;
+    import transfer;
+    import backup;
+}
+
+world read-only-client {
+    import content-read;
+}

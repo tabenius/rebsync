@@ -56,3 +56,14 @@ impl GuestVerifier for Session {
 }
 
 export!(Component);
+
+// Parse and generate real import-side bindings for the review-stage
+// substrate interfaces. No host capabilities are granted by this module.
+#[allow(dead_code)]
+mod substrate_contract_probe {
+    wit_bindgen::generate!({
+        path: "../../contracts/proposed/wit",
+        world: "substrate-client",
+        generate_all,
+    });
+}

@@ -40,3 +40,25 @@ it is not negotiated automatically by legacy v1. The u32 length prefix
 and JSON safe-number profile remain encoding constraints, not WIT limits.
 Legacy wrappers preserve behavior. The caller must choose safe memory
 budgets; the typed verifier itself has no fixed fragment size.
+
+## Substrate host interfaces
+
+The [review-stage WIT package](../contracts/proposed/wit/substrate.wit)
+formalizes existing content identity and planned host-mediated APIs:
+reader/writer, verified range sessions, staged publication, physical
+placement, evidence chain access/append, transfer receiver and separate
+backup/recovery jobs. It is parsed by actual wit-bindgen in CI, but the
+host implementations are not yet supplied. A read-only world has no
+write capabilities. Never infer authorization from a digest, resource
+representation or caller-supplied identifier. A selected capability is
+enrolled by the host. Mutators have explicit intent and failure semantics;
+there is no arbitrary set-property, raw storage key, path or delete call.
+The proposed package is not the existing v1 JSON wire contract: adapters
+must preserve schema versions and enforce legacy arithmetic/size rules.
+
+Use separate WIT packages for stable value types, host access interfaces,
+and policy modules. Bind canonical identities to existing digest
+preimages rather than hashing generated JSON or WIT text. Version and
+attest generated artifacts and explicit protocol bindings independently.
+A future WASI 0.3 world can use streams/futures if target runtimes pass
+conformance; retain the resource-based profile for current WASI 0.2.
