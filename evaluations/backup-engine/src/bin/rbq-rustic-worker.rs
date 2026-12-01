@@ -14,6 +14,8 @@ struct Grant {
     password_file: PathBuf,
     snapshot: String,
     path: String,
+    #[serde(default)]
+    framing: rbq_stream_wire::FramePolicy,
 }
 fn run() -> Result<()> {
     let config = std::env::args_os().nth(1).context("grant file required")?;
@@ -39,7 +41,7 @@ fn run() -> Result<()> {
     ensure!(!password.is_empty(), "empty password");
     let native = RusticLocal { repository: grant.repository, credentials: Credentials::Password(password) };
     let mut source = SnapshotFile::open(&native, &grant.snapshot, &grant.path)?;
-    rbq_stream_wire::serve_one(&mut std::io::stdin().lock(), &mut std::io::stdout().lock(), &grant.grant, &mut source)?;
+    rbq_stream_wire::serve_one_with_policy(&mut std::io::stdin().lock(), &mut std::io::stdout().lock(), &grant.grant, &mut source, grant.framing)?;
     Ok(())
 }
 fn main() {

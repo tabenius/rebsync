@@ -3,7 +3,7 @@
 //! file are trusted owner-supplied absolute paths.
 use anyhow::{Context, Result, ensure};
 use clap::Args;
-use rbq_stream_wire::{Request, receive, send_request};
+use rbq_stream_wire::{FramePolicy, Request, receive_with_policy, send_request_with_policy};
 use std::{
     io::Read,
     path::PathBuf,
@@ -31,6 +31,13 @@ pub struct StreamArgs {
     into: PathBuf,
     #[arg(long, default_value_t = 60)]
     timeout_seconds: u64,
+    /// Maximum payload per data frame, explicitly matched to the worker grant.
+    #[arg(long)]
+    frame_data_bytes: Option<usize>,
+    #[arg(long)]
+    frame_metadata_bytes: Option<usize>,
+    #[arg(long)]
+    range_budget_bytes: Option<u64>,
 }
 
 pub fn run(args: &StreamArgs) -> Result<i32> {
@@ -60,7 +67,13 @@ pub fn run(args: &StreamArgs) -> Result<i32> {
         offset: args.offset,
         length: args.length,
     };
-    req.validate()?;
+    let defaults = FramePolicy::default();
+    let policy = FramePolicy {
+        data_bytes: args.frame_data_bytes.unwrap_or(defaults.data_bytes),
+        metadata_bytes: args.frame_metadata_bytes.unwrap_or(defaults.metadata_bytes),
+        range_bytes: args.range_budget_bytes.unwrap_or(defaults.range_bytes),
+    };
+    policy.validate_request(&req)?;
     ensure!(!args.into.exists(), "destination exists");
     let parent = args
         .into
@@ -89,10 +102,10 @@ pub fn run(args: &StreamArgs) -> Result<i32> {
     // silently accepted. The owner worker is not allowed to launch helpers.
     let task = std::thread::spawn(move || {
         let result = (|| -> Result<_> {
-            send_request(&mut input, &req)?;
+            send_request_with_policy(&mut input, &req, policy)?;
             drop(input);
             let mut stage = stage;
-            let report = receive(&mut output, &mut stage, &req, Some(&expected))?;
+            let report = receive_with_policy(&mut output, &mut stage, &req, Some(&expected), policy)?;
             let mut trailing = [0; 1];
             ensure!(output.read(&mut trailing)? == 0, "trailing stream data");
             stage.as_file().sync_all()?;

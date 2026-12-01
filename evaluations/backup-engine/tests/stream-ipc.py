@@ -44,12 +44,13 @@ def main():
         offset, length = 11, 90000
         expected = data[offset:offset+length]
         digest = hashlib.sha256(expected).hexdigest()
-        def call(target, *, wanted_grant=grant, wanted_digest=digest, wanted_length=length):
+        def call(target, *, wanted_grant=grant, wanted_digest=digest, wanted_length=length, policy_args=()):
             return subprocess.run([
                 str(rbq), "--json", "stream-read", "--worker", str(worker),
                 "--grant-file", str(config), "--grant", wanted_grant,
                 "--offset", str(offset), "--length", str(wanted_length),
                 "--sha256", wanted_digest, "--into", str(target), "--timeout-seconds", "30",
+                *policy_args,
             ], capture_output=True, timeout=40)
         target = root / "restored-range"
         response = call(target)
@@ -67,7 +68,20 @@ def main():
             bad = root / label
             assert call(bad, **kwargs).returncode != 0, label
             assert not bad.exists(), label
-        print("Real RBQ/Rustic IPC: exact range, wrong grant, wrong hash, out of range, no clobber")
+        # Select a different policy: one 90,000-byte frame instead of two.
+        grant_data = json.loads(config.read_text())
+        grant_data["framing"] = {"metadata_bytes": 2048, "data_bytes": 131072, "range_bytes": 200000}
+        config.write_text(json.dumps(grant_data))
+        custom = root / "custom-policy"
+        args = ("--frame-data-bytes", "131072", "--frame-metadata-bytes", "2048",
+                "--range-budget-bytes", "200000")
+        response = call(custom, policy_args=args)
+        assert response.returncode == 0, response.stderr.decode(errors="replace")
+        assert custom.read_bytes() == expected
+        mismatch = root / "mismatched-policy"
+        assert call(mismatch).returncode != 0
+        assert not mismatch.exists()
+        print("Real RBQ/Rustic IPC: exact range, wrong grant/hash/range, no clobber, custom framing")
 
 if __name__ == "__main__":
     main()

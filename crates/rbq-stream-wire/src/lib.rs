@@ -11,7 +11,8 @@ const MAX_SAFE: u64 = 9_007_199_254_740_991;
 
 /// Host-selected limits for the u32-length framed JSON transport. Both
 /// peers must agree out of band; not part of the WIT or range identity.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct FramePolicy {
     pub metadata_bytes: usize,
     pub data_bytes: usize,
@@ -114,12 +115,15 @@ fn write_frame(out: &mut impl Write, kind: u8, bytes: &[u8]) -> io::Result<()> {
     out.write_all(bytes)?;
     out.flush()
 }
-fn read_frame(input: &mut impl Read, max: usize) -> io::Result<(u8, Vec<u8>)> {
+fn read_frame(input: &mut impl Read, metadata: usize, data: usize) -> io::Result<(u8, Vec<u8>)> {
     let mut hdr = [0; 5];
     input.read_exact(&mut hdr)?;
     let len = u32::from_be_bytes(hdr[1..].try_into().unwrap()) as usize;
-    check(len <= max, "frame exceeds limit")?;
-    let mut bytes = vec![0; len];
+    let max = if hdr[0] == 3 { data } else { metadata };
+    check(len <= max, "frame exceeds selected policy")?;
+    let mut bytes = Vec::new();
+    bytes.try_reserve_exact(len).map_err(io::Error::other)?;
+    bytes.resize(len, 0);
     input.read_exact(&mut bytes)?;
     Ok((hdr[0], bytes))
 }
@@ -172,7 +176,7 @@ pub fn serve_one_with_policy(
 ) -> io::Result<Report> {
     let result = (|| {
         policy.validate()?;
-        let (kind, bytes) = read_frame(input, policy.metadata_bytes)?;
+        let (kind, bytes) = read_frame(input, policy.metadata_bytes, policy.metadata_bytes)?;
         check(kind == 1, "expected request")?;
         let req: Request = decode_with_limit(&bytes, policy.metadata_bytes)?;
         policy.validate_request(&req)?;
@@ -394,7 +398,7 @@ pub fn receive_with_policy(
     policy.validate_request(req)?;
     let mut verifier = Verifier::new_semantic(req.clone(), expected_sha256)?;
     while !verifier.terminal() {
-        let (kind, bytes) = read_frame(input, policy.metadata_bytes.max(policy.data_bytes))?;
+        let (kind, bytes) = read_frame(input, policy.metadata_bytes, policy.data_bytes)?;
         verifier.accept_with_policy(kind, &bytes, staging, policy)?;
     }
     verifier.finish()

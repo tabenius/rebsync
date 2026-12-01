@@ -62,3 +62,13 @@ preimages rather than hashing generated JSON or WIT text. Version and
 attest generated artifacts and explicit protocol bindings independently.
 A future WASI 0.3 world can use streams/futures if target runtimes pass
 conformance; retain the resource-based profile for current WASI 0.2.
+
+The native worker accepts an optional host-owned framing object in the
+grant (metadata_bytes, data_bytes, range_bytes); RBQ accepts matching
+--frame-metadata-bytes, --frame-data-bytes, --range-budget-bytes. No remote
+client may increase its own budget. Legacy defaults apply if absent.
+The real worker integration fixture tests both the old and an explicitly
+selected larger frame, including mismatch rejection. Component CI also
+transpiles the actual WIT component with Jco and exercises resource calls
+with BigInt offsets and differing fragment sizes; generated Gleam DTOs
+are compiled on both JS and BEAM targets.
