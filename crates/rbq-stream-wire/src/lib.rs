@@ -20,22 +20,33 @@ pub struct FramePolicy {
 
 impl Default for FramePolicy {
     fn default() -> Self {
-        Self { metadata_bytes: MAX_HEADER, data_bytes: BLOCK, range_bytes: MAX_RANGE }
+        Self {
+            metadata_bytes: MAX_HEADER,
+            data_bytes: BLOCK,
+            range_bytes: MAX_RANGE,
+        }
     }
 }
 
 impl FramePolicy {
     pub fn validate(self) -> io::Result<()> {
-        check(self.metadata_bytes > 0 && self.metadata_bytes <= u32::MAX as usize
-            && self.data_bytes > 0 && self.data_bytes <= u32::MAX as usize
-            && self.range_bytes <= MAX_SAFE, "invalid framing policy")
+        check(
+            self.metadata_bytes > 0
+                && self.metadata_bytes <= u32::MAX as usize
+                && self.data_bytes > 0
+                && self.data_bytes <= u32::MAX as usize
+                && self.range_bytes <= MAX_SAFE,
+            "invalid framing policy",
+        )
     }
 
     pub fn validate_request(self, req: &Request) -> io::Result<()> {
         self.validate()?;
         validate_range(req)?;
-        check(req.length <= self.range_bytes && req.offset + req.length <= MAX_SAFE,
-            "request outside selected framing policy")
+        check(
+            req.length <= self.range_bytes && req.offset + req.length <= MAX_SAFE,
+            "request outside selected framing policy",
+        )
     }
 }
 
@@ -112,7 +123,12 @@ fn read_frame(input: &mut impl Read, max: usize) -> io::Result<(u8, Vec<u8>)> {
     input.read_exact(&mut bytes)?;
     Ok((hdr[0], bytes))
 }
-fn json_frame<T: Serialize>(out: &mut impl Write, kind: u8, value: &T, max: usize) -> io::Result<()> {
+fn json_frame<T: Serialize>(
+    out: &mut impl Write,
+    kind: u8,
+    value: &T,
+    max: usize,
+) -> io::Result<()> {
     let bytes = serde_json::to_vec(value).map_err(io::Error::other)?;
     check(bytes.len() <= max, "header exceeds policy")?;
     write_frame(out, kind, &bytes)
@@ -128,20 +144,30 @@ fn decode<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> io::Result<T> {
 pub fn send_request(out: &mut impl Write, request: &Request) -> io::Result<()> {
     send_request_with_policy(out, request, FramePolicy::default())
 }
-pub fn send_request_with_policy(out: &mut impl Write, request: &Request, policy: FramePolicy) -> io::Result<()> {
+pub fn send_request_with_policy(
+    out: &mut impl Write,
+    request: &Request,
+    policy: FramePolicy,
+) -> io::Result<()> {
     policy.validate_request(request)?;
     json_frame(out, 1, request, policy.metadata_bytes)
 }
 
 pub fn serve_one(
-    input: &mut impl Read, out: &mut impl Write, grant: &str, source: &mut impl Source,
+    input: &mut impl Read,
+    out: &mut impl Write,
+    grant: &str,
+    source: &mut impl Source,
 ) -> io::Result<Report> {
     serve_one_with_policy(input, out, grant, source, FramePolicy::default())
 }
 
 /// Host must establish trusted IPC and independently agree on framing policy.
 pub fn serve_one_with_policy(
-    input: &mut impl Read, out: &mut impl Write, grant: &str, source: &mut impl Source,
+    input: &mut impl Read,
+    out: &mut impl Write,
+    grant: &str,
+    source: &mut impl Source,
     policy: FramePolicy,
 ) -> io::Result<Report> {
     let result = (|| {
@@ -150,7 +176,10 @@ pub fn serve_one_with_policy(
         check(kind == 1, "expected request")?;
         let req: Request = decode_with_limit(&bytes, policy.metadata_bytes)?;
         policy.validate_request(&req)?;
-        check(req.grant == grant && req.offset + req.length <= source.size(), "range or grant denied")?;
+        check(
+            req.grant == grant && req.offset + req.length <= source.size(),
+            "range or grant denied",
+        )?;
         json_frame(out, 2, &req, policy.metadata_bytes)?;
         let mut hash = Sha256::new();
         let mut done = 0;
@@ -163,13 +192,18 @@ pub fn serve_one_with_policy(
             done += count as u64;
         }
         let report = Report {
-            schema: "rbq.stream-report.v1".into(), grant: req.grant,
-            offset: req.offset, length: done, sha256: format!("{:x}", hash.finalize()),
+            schema: "rbq.stream-report.v1".into(),
+            grant: req.grant,
+            offset: req.offset,
+            length: done,
+            sha256: format!("{:x}", hash.finalize()),
         };
         json_frame(out, 4, &report, policy.metadata_bytes)?;
         Ok(report)
     })();
-    if result.is_err() { let _ = write_frame(out, 5, b"stream failed"); }
+    if result.is_err() {
+        let _ = write_frame(out, 5, b"stream failed");
+    }
     result
 }
 
@@ -299,16 +333,28 @@ impl Verifier {
         self.accept_with_policy(kind, bytes, staging, FramePolicy::default())
     }
 
-    pub fn accept_with_policy(&mut self, kind: u8, bytes: &[u8], staging: &mut impl Write, policy: FramePolicy) -> io::Result<()> {
+    pub fn accept_with_policy(
+        &mut self,
+        kind: u8,
+        bytes: &[u8],
+        staging: &mut impl Write,
+        policy: FramePolicy,
+    ) -> io::Result<()> {
         let result = (|| {
             policy.validate_request(&self.req)?;
             match kind {
                 2 => self.begin(&decode_with_limit::<Request>(bytes, policy.metadata_bytes)?),
                 3 => {
-                    check(!bytes.is_empty() && bytes.len() <= policy.data_bytes, "data frame exceeds policy")?;
+                    check(
+                        !bytes.is_empty() && bytes.len() <= policy.data_bytes,
+                        "data frame exceeds policy",
+                    )?;
                     self.data(bytes, staging)
                 }
-                4 => self.end(decode_with_limit::<Report>(bytes, policy.metadata_bytes)?, staging),
+                4 => self.end(
+                    decode_with_limit::<Report>(bytes, policy.metadata_bytes)?,
+                    staging,
+                ),
                 _ => Err(invalid("unexpected or failed stream frame")),
             }
         })();
@@ -330,13 +376,19 @@ impl Verifier {
 /// A matching trailer is not source authenticity; use a trusted expected
 /// range digest or verify the assembled whole representation separately.
 pub fn receive(
-    input: &mut impl Read, staging: &mut impl Write, req: &Request, expected_sha256: Option<&str>,
+    input: &mut impl Read,
+    staging: &mut impl Write,
+    req: &Request,
+    expected_sha256: Option<&str>,
 ) -> io::Result<Report> {
     receive_with_policy(input, staging, req, expected_sha256, FramePolicy::default())
 }
 
 pub fn receive_with_policy(
-    input: &mut impl Read, staging: &mut impl Write, req: &Request, expected_sha256: Option<&str>,
+    input: &mut impl Read,
+    staging: &mut impl Write,
+    req: &Request,
+    expected_sha256: Option<&str>,
     policy: FramePolicy,
 ) -> io::Result<Report> {
     policy.validate_request(req)?;
@@ -592,22 +644,44 @@ mod tests {
     fn caller_selected_frame_policy_interoperates() -> io::Result<()> {
         struct Flexible(Vec<u8>);
         impl Source for Flexible {
-            fn size(&self) -> u64 { self.0.len() as u64 }
+            fn size(&self) -> u64 {
+                self.0.len() as u64
+            }
             fn read_at(&mut self, offset: u64, length: usize) -> io::Result<Vec<u8>> {
                 Ok(self.0[offset as usize..offset as usize + length].to_vec())
             }
         }
         let data = vec![3; BLOCK * 3 + 17];
-        let req = Request { offset: 0, length: data.len() as u64, ..request() };
+        let req = Request {
+            offset: 0,
+            length: data.len() as u64,
+            ..request()
+        };
         let expected = format!("{:x}", Sha256::digest(&data));
         for data_bytes in [127, BLOCK * 2, data.len()] {
-            let policy = FramePolicy { metadata_bytes: 4096, data_bytes, range_bytes: req.length };
+            let policy = FramePolicy {
+                metadata_bytes: 4096,
+                data_bytes,
+                range_bytes: req.length,
+            };
             let mut request_bytes = vec![];
             send_request_with_policy(&mut request_bytes, &req, policy)?;
             let mut response = vec![];
-            serve_one_with_policy(&mut &request_bytes[..], &mut response, &req.grant, &mut Flexible(data.clone()), policy)?;
+            serve_one_with_policy(
+                &mut &request_bytes[..],
+                &mut response,
+                &req.grant,
+                &mut Flexible(data.clone()),
+                policy,
+            )?;
             let mut stage = vec![];
-            receive_with_policy(&mut &response[..], &mut stage, &req, Some(&expected), policy)?;
+            receive_with_policy(
+                &mut &response[..],
+                &mut stage,
+                &req,
+                Some(&expected),
+                policy,
+            )?;
             assert_eq!(stage, data);
             if data_bytes > BLOCK {
                 assert!(receive(&mut &response[..], &mut vec![], &req, Some(&expected)).is_err());
