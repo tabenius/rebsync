@@ -1,0 +1,11 @@
+[package]
+name = "rbq-wit-component"
+version = "0.1.0"
+edition = "2024"
+publish = false
+[workspace]
+[lib]
+crate-type = ["cdylib"]
+[dependencies]
+rbq-stream-wire = { path = "../../crates/rbq-stream-wire" }
+wit-bindgen = "=0.56.0"

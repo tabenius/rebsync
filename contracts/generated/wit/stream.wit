@@ -1,0 +1,46 @@
+// Generated from contracts/idl/stream.json; do not edit.
+package ragbaz:preservation@0.1.0;
+
+interface stream-verification {
+    type id = string;
+    type digest = string;
+    type bytes = list<u8>;
+    record range-request {
+        grant: id,
+        offset: u64,
+        length: u64,
+    }
+    record range-report {
+        grant: id,
+        offset: u64,
+        length: u64,
+        sha256: digest,
+    }
+    enum verification-error {
+        invalid-request,
+        invalid-state,
+        integrity-failed,
+    }
+    variant frame {
+        begin(range-request),
+        data(bytes),
+        end(range-report),
+        failure,
+    }
+    resource verifier {
+        /// Accept semantic data; failure poisons session. No fixed frame size.
+        accept: func(item: frame) -> result<_, verification-error>;
+        /// Count accepted original bytes.
+        progress: func() -> u64;
+        /// Consume terminal state after host confirms clean end; not a durability receipt.
+        finish: func() -> result<range-report, verification-error>;
+        /// Permanently abandon session.
+        abort: func();
+    }
+    /// Require independently trusted expected digest. Host binds grant to authorized source.
+    start: func(request: range-request, expected-sha256: digest) -> result<verifier, verification-error>;
+}
+
+world verifier-component {
+    export stream-verification;
+}

@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ragbaz:preservation:stream-dto:0.1.0",
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{32}$",
+      "minLength": 32,
+      "maxLength": 32
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "minLength": 64,
+      "maxLength": 64
+    },
+    "u64": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,19})$",
+      "maxLength": 20,
+      "description": "Canonical decimal u64; decoder must reject values above 18446744073709551615"
+    },
+    "bytes": {
+      "type": "string",
+      "contentEncoding": "base64",
+      "description": "Canonical RFC 4648 padded base64; decoder validates spelling"
+    },
+    "range-request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "grant",
+        "offset",
+        "length"
+      ],
+      "properties": {
+        "grant": {
+          "$ref": "#/$defs/id"
+        },
+        "offset": {
+          "$ref": "#/$defs/u64"
+        },
+        "length": {
+          "$ref": "#/$defs/u64"
+        }
+      }
+    },
+    "range-report": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "grant",
+        "offset",
+        "length",
+        "sha256"
+      ],
+      "properties": {
+        "grant": {
+          "$ref": "#/$defs/id"
+        },
+        "offset": {
+          "$ref": "#/$defs/u64"
+        },
+        "length": {
+          "$ref": "#/$defs/u64"
+        },
+        "sha256": {
+          "$ref": "#/$defs/digest"
+        }
+      }
+    },
+    "verification-error": {
+      "type": "string",
+      "enum": [
+        "invalid-request",
+        "invalid-state",
+        "integrity-failed"
+      ]
+    },
+    "frame": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tag",
+            "value"
+          ],
+          "properties": {
+            "tag": {
+              "const": "begin"
+            },
+            "value": {
+              "$ref": "#/$defs/range-request"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tag",
+            "value"
+          ],
+          "properties": {
+            "tag": {
+              "const": "data"
+            },
+            "value": {
+              "$ref": "#/$defs/bytes"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tag",
+            "value"
+          ],
+          "properties": {
+            "tag": {
+              "const": "end"
+            },
+            "value": {
+              "$ref": "#/$defs/range-report"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tag"
+          ],
+          "properties": {
+            "tag": {
+              "const": "failure"
+            }
+          }
+        }
+      ]
+    }
+  }
+}
