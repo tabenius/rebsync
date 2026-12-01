@@ -84,3 +84,14 @@ jobs:
       - run: cargo check -p rebsync-core --no-default-features --features unit-core --locked
       - run: cargo test -p rebsync-core --no-default-features --lib cas::tests --locked
       - run: cargo test -p rebsync-core --no-default-features --lib evacuation::tests --locked
+  core-wasm:
+    # Core stays free of native-only dependencies; host I/O lives in rbq-native.
+    # unit-core is excluded: ragbaz-unit-core pulls sqlite and uuid upstream.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip2,wasm32-unknown-unknown
+      - run: cargo check -p rebsync-core --no-default-features --target wasm32-wasip2 --locked
+      - run: cargo check -p rebsync-core --no-default-features --target wasm32-unknown-unknown --locked
