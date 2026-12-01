@@ -274,6 +274,19 @@ pub fn collect_preservation(config: &Config, storage: &dyn ObjectStorage) -> Res
     }))
 }
 
+#[cfg(unix)]
+struct PublicationLock(fs::File);
+
+#[cfg(unix)]
+impl Drop for PublicationLock {
+    fn drop(&mut self) {
+        // Closing our descriptor is not enough if a concurrent subprocess
+        // inherited the same open-file description between fork and exec.
+        // Release explicitly, including on early error returns.
+        let _ = self.0.unlock();
+    }
+}
+
 /// Collect and atomically publish to an explicitly chosen private report directory.
 /// No storage directory or state is created; a failed collection leaves the
 /// previous report intact so a reader can identify it as stale.
@@ -303,6 +316,7 @@ pub fn publish_preservation(
     lock.try_lock().map_err(|_| {
         anyhow::anyhow!("another preservation publisher is active or locking is unsupported")
     })?;
+    let lock = PublicationLock(lock);
     let target = directory.join("preservation.json");
     match fs::symlink_metadata(&target) {
         Ok(meta) => anyhow::ensure!(meta.is_file(), "refusing non-regular preservation target"),
@@ -317,7 +331,7 @@ pub fn publish_preservation(
     temporary.write_all(b"\n")?;
     temporary.as_file().sync_all()?;
     temporary.persist(target)?;
-    lock.sync_all()?;
+    lock.0.sync_all()?;
     Ok(report)
 }
 
@@ -604,6 +618,23 @@ fn project_operator_status(raw: &Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn publication_lock_releases_even_with_an_inherited_file_description() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let file = fs::File::open(directory.path())?;
+        file.try_lock()?;
+        // dup and fork both retain the same locked open-file description.
+        let inherited = file.try_clone()?;
+        let guard = PublicationLock(file);
+        let other = fs::File::open(directory.path())?;
+        assert!(other.try_lock().is_err());
+        drop(guard);
+        other.try_lock()?;
+        drop(inherited);
+        Ok(())
+    }
 
     #[test]
     fn operator_projection_never_exports_private_paths_or_claims_restore_success() {
