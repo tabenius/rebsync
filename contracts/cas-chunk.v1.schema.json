@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ragbaz:rbq:cas-chunk:v1",
+  "title": "RBQ domain-scoped original-byte chunk reference v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "domain",
+    "sha256",
+    "size"
+  ],
+  "properties": {
+    "domain": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{32}$",
+      "minLength": 32,
+      "maxLength": 32
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "minLength": 64,
+      "maxLength": 64
+    },
+    "size": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 67108864
+    }
+  }
+}

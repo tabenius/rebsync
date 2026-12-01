@@ -44,3 +44,4 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo check -p rebsync-core --no-default-features --features unit-core --locked
+      - run: cargo test -p rebsync-core --no-default-features --lib cas::tests --locked

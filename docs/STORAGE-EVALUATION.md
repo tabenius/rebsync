@@ -238,3 +238,10 @@ backup path is unchanged.
 - [R2 S3 API compatibility](https://developers.cloudflare.com/r2/api/s3/api/)
 - [Restic REST API and repository ordering](https://restic.readthedocs.io/en/stable/100_references.html)
 - [rest-server](https://github.com/restic/rest-server)
+
+## Substrate evolution
+
+The additive [domain-scoped CAS contract](preservation-substrate.md) defines a
+bounded immutable chunk API above this backend contract. Existing layer keys,
+restic repositories and peer protocol are unchanged. Do not route legacy
+manifests through the new namespace or advertise it to old peers.
