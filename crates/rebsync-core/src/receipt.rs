@@ -205,7 +205,10 @@ impl<'a> ReceiptLog<'a> {
     }
 
     fn key(&self, sequence: u64) -> Result<ObjectKey> {
-        ensure!(sequence <= 9_007_199_254_740_991, "sequence exceeds wire range");
+        ensure!(
+            sequence <= 9_007_199_254_740_991,
+            "sequence exceeds wire range"
+        );
         Ok(ObjectKey::parse(&format!(
             "cas/v1/domains/{}/receipts/{}/sequence/{sequence:020}.json",
             self.domain, self.chain
@@ -225,10 +228,16 @@ impl<'a> ReceiptLog<'a> {
     }
 
     pub fn load(&self, sequence: u64) -> Result<SignedReceipt> {
-        ensure!(self.storage.capabilities().range_reads, "range reads required");
+        ensure!(
+            self.storage.capabilities().range_reads,
+            "range reads required"
+        );
         let key = self.key(sequence)?;
         let size = self.storage.head(&key)?.size;
-        ensure!((1..=MAX_RECEIPT_BYTES).contains(&size), "invalid receipt size");
+        ensure!(
+            (1..=MAX_RECEIPT_BYTES).contains(&size),
+            "invalid receipt size"
+        );
         let bytes = self.storage.get_range(&key, 0..size)?;
         ensure!(bytes.len() as u64 == size, "invalid receipt range length");
         let entry: SignedReceipt = serde_json::from_slice(&bytes)?;
@@ -242,7 +251,8 @@ impl<'a> ReceiptLog<'a> {
     pub fn verify_checkpoint(&self, expected: &ReceiptCheckpoint) -> Result<SignedReceipt> {
         ensure!(
             expected.schema == "rbq.receipt-checkpoint.v1"
-                && expected.domain == self.domain && expected.chain == self.chain,
+                && expected.domain == self.domain
+                && expected.chain == self.chain,
             "wrong checkpoint scope"
         );
         let entry = self.load(expected.sequence)?;
@@ -260,16 +270,25 @@ impl<'a> ReceiptLog<'a> {
         entry: &SignedReceipt,
     ) -> Result<ReceiptCheckpoint> {
         let caps = self.storage.capabilities();
-        ensure!(caps.atomic_create_if_absent && caps.range_reads, "atomic create and ranges required");
+        ensure!(
+            caps.atomic_create_if_absent && caps.range_reads,
+            "atomic create and ranges required"
+        );
         let anchor = self.anchor(entry)?;
         if let Some(expected) = expected {
             let previous = self.verify_checkpoint(expected)?;
             entry.verify_successor(&previous, &self.trusted)?;
         } else {
-            ensure!(entry.body.sequence == 0 && entry.body.previous.is_none(), "genesis required");
+            ensure!(
+                entry.body.sequence == 0 && entry.body.previous.is_none(),
+                "genesis required"
+            );
         }
         let bytes = serde_json::to_vec(entry)?;
-        ensure!(bytes.len() as u64 <= MAX_RECEIPT_BYTES, "receipt exceeds size limit");
+        ensure!(
+            bytes.len() as u64 <= MAX_RECEIPT_BYTES,
+            "receipt exceeds size limit"
+        );
         let key = self.key(entry.body.sequence)?;
         match self.storage.put_if_absent(&key, &bytes)? {
             PutOutcome::Created(_) | PutOutcome::AlreadyExists(_) => {}
