@@ -1,48 +1,84 @@
-//! Local Git checkouts discovered through Frog's model-backed CLI or a
-//! directory walk. Registry identity and box-local paths are deliberately
-//! resolved separately; every checkout remembers which sources reported it.
-use crate::process;
+//! Repository discovery model shared by every host: sources, Frog-compatible
+//! identities, registry response parsing, merging and selection. No I/O; a
+//! host (rbq-native, or a WASI host) implements [`Host`] for each source.
 use anyhow::{Context, Result, bail, ensure};
 use serde::Serialize;
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeSet,
     fmt,
     path::{Path, PathBuf},
-    process::Command,
     str::FromStr,
 };
 
-pub struct FrogClient {
-    pub binary: PathBuf,
-    pub workspace: Option<String>,
-    pub timeout_seconds: u64,
+/// Frog model API result envelope.
+pub const MODEL_RESULT_SCHEMA: &str = "frog.model-result.v1";
+/// The model API's `repositories` query has no paging and caps at 200 rows.
+pub const MODEL_REPOSITORY_LIMIT: usize = 200;
+
+/// How a Frog model API is reached.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Endpoint {
+    /// Frog's own configuration: FROG_MODEL_URL or its model-server sidecar.
+    Configured,
+    /// `https://`, or plain `http://` to loopback only.
+    Url(String),
+    /// HTTP over a local Unix-domain socket.
+    Unix(PathBuf),
 }
 
-/// Where repositories are discovered. Parsed from `frog` or `dir:PATH`.
+/// Where repositories are discovered.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Source {
+    /// The `frog` CLI, as a subprocess.
     Frog,
+    /// The Frog model API, without a Frog process.
+    FrogApi(Endpoint),
+    /// A directory walked for Git checkouts.
     Dir(PathBuf),
+}
+
+impl Source {
+    /// Registry sources own repository names and keys when merged.
+    pub fn is_registry(&self) -> bool {
+        matches!(self, Self::Frog | Self::FrogApi(_))
+    }
 }
 
 impl FromStr for Source {
     type Err = anyhow::Error;
 
     fn from_str(text: &str) -> Result<Self> {
+        const KINDS: &str = "frog, frog:api, frog:URL, frog:unix:PATH or dir:PATH";
         if text == "frog" {
             return Ok(Self::Frog);
         }
         let (kind, rest) = text.split_once(':').unwrap_or((text, ""));
         match kind {
+            "frog" => Ok(Self::FrogApi(match rest {
+                "api" => Endpoint::Configured,
+                _ if rest.starts_with("unix:") => {
+                    let path = PathBuf::from(&rest[5..]);
+                    ensure!(
+                        path.is_absolute(),
+                        "frog:unix: needs an absolute socket path"
+                    );
+                    Endpoint::Unix(path)
+                }
+                _ if rest.starts_with("http://") || rest.starts_with("https://") => {
+                    Endpoint::Url(rest.to_owned())
+                }
+                _ => bail!("unknown Frog source {text:?}; use {KINDS}"),
+            })),
             "dir" => {
                 ensure!(!rest.is_empty(), "dir source needs a path: dir:PATH");
                 Ok(Self::Dir(PathBuf::from(rest)))
             }
             "s3" | "peer" | "node" | "sink" => {
-                bail!("{kind} sources are not implemented yet; use frog or dir:PATH")
+                bail!("{kind} sources are not implemented yet; use {KINDS}")
             }
-            _ => bail!("unknown source {text:?}; use frog or dir:PATH"),
+            _ => bail!("unknown source {text:?}; use {KINDS}"),
         }
     }
 }
@@ -51,6 +87,9 @@ impl fmt::Display for Source {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Frog => f.write_str("frog"),
+            Self::FrogApi(Endpoint::Configured) => f.write_str("frog:api"),
+            Self::FrogApi(Endpoint::Url(url)) => write!(f, "frog:{url}"),
+            Self::FrogApi(Endpoint::Unix(path)) => write!(f, "frog:unix:{}", path.display()),
             Self::Dir(path) => write!(f, "dir:{}", path.display()),
         }
     }
@@ -58,6 +97,7 @@ impl fmt::Display for Source {
 
 /// Directory-walk limits. Excludes match a directory name, or a path that is
 /// absolute or relative to the walked root.
+#[derive(Clone, Debug)]
 pub struct DirOptions {
     pub max_depth: usize,
     pub exclude: Vec<String>,
@@ -72,6 +112,19 @@ pub struct Checkout {
     /// Copy type; only working-tree checkouts exist so far.
     pub copy: &'static str,
     pub sources: Vec<String>,
+}
+
+impl Checkout {
+    pub fn new(repo_key: String, name: String, path: Option<PathBuf>) -> Self {
+        Self {
+            repo_key,
+            name,
+            path,
+            unavailable: None,
+            copy: "checkout",
+            sources: Vec::new(),
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -102,9 +155,14 @@ impl Discovery {
     }
 }
 
+/// Performs the I/O for one source. Implemented natively by rbq-native.
+pub trait Host {
+    fn discover(&self, source: &Source) -> Result<Vec<Checkout>>;
+}
+
 /// Discover every source, merging checkouts reported by several sources.
 /// A failed source is reported and skipped; only total failure is an error.
-pub fn discover(sources: &[Source], frog: &FrogClient, dir: &DirOptions) -> Result<Discovery> {
+pub fn discover(sources: &[Source], host: &dyn Host) -> Result<Discovery> {
     ensure!(!sources.is_empty(), "no discovery source selected");
     let mut discovery = Discovery {
         checkouts: Vec::new(),
@@ -116,20 +174,21 @@ pub fn discover(sources: &[Source], frog: &FrogClient, dir: &DirOptions) -> Resu
         if discovery.sources.iter().any(|seen| seen.source == label) {
             continue;
         }
-        let found = match source {
-            Source::Frog => frog.discover(),
-            Source::Dir(root) => discover_dir(root, dir),
-        };
         let mut report = SourceReport {
             source: label.clone(),
             found: 0,
             error: None,
         };
-        match found {
+        match host.discover(source) {
             Ok(found) => {
                 report.found = found.len();
                 for checkout in found {
-                    merge(&mut discovery.checkouts, checkout, &label);
+                    merge(
+                        &mut discovery.checkouts,
+                        checkout,
+                        &label,
+                        source.is_registry(),
+                    );
                 }
             }
             Err(error) => {
@@ -148,19 +207,23 @@ pub fn discover(sources: &[Source], frog: &FrogClient, dir: &DirOptions) -> Resu
     Ok(discovery)
 }
 
-/// Same identity, or the same checkout seen by another source, is one entry.
-/// Two keys of one source sharing a path stay separate so pull reports them.
-fn merge(checkouts: &mut Vec<Checkout>, mut checkout: Checkout, label: &str) {
+/// One entry per checkout. Another source's report joins an entry at the same
+/// path, or one of the same identity that has no path yet. Several checkouts
+/// of one identity stay separate (every location is kept), as do two keys of
+/// one source sharing a path, so pull can report the duplicate.
+fn merge(checkouts: &mut Vec<Checkout>, mut checkout: Checkout, label: &str, registry: bool) {
     let existing = checkouts.iter_mut().find(|seen| {
-        seen.repo_key == checkout.repo_key
-            || (checkout.path.is_some()
-                && seen.path == checkout.path
-                && !seen.sources.iter().any(|source| source == label))
+        !seen.sources.iter().any(|source| source == label)
+            && ((checkout.path.is_some() && seen.path == checkout.path)
+                || (seen.repo_key == checkout.repo_key
+                    && (seen.path.is_none() || checkout.path.is_none())))
     });
     match existing {
         Some(seen) => {
-            if !seen.sources.iter().any(|source| source == label) {
-                seen.sources.push(label.to_owned());
+            seen.sources.push(label.to_owned());
+            if registry {
+                seen.repo_key = checkout.repo_key;
+                seen.name = checkout.name;
             }
             if seen.path.is_none() && checkout.path.is_some() {
                 seen.path = checkout.path.take();
@@ -174,256 +237,156 @@ fn merge(checkouts: &mut Vec<Checkout>, mut checkout: Checkout, label: &str) {
     }
 }
 
-/// Recursive Git discovery. A directory holding `.git` (directory or worktree
-/// file) is a checkout; its contents, including nested repositories, are not
-/// walked. Symbolic links are not followed.
-pub fn discover_dir(root: &Path, options: &DirOptions) -> Result<Vec<Checkout>> {
-    let root = root
-        .canonicalize()
-        .with_context(|| format!("directory {} is unavailable", root.display()))?;
-    ensure!(root.is_dir(), "{} is not a directory", root.display());
-    let mut checkouts = Vec::new();
-    let mut walker = walkdir::WalkDir::new(&root)
-        .follow_links(false)
-        .max_depth(options.max_depth)
-        .into_iter();
-    while let Some(entry) = walker.next() {
-        // Unreadable subdirectories are skipped; the root was checked above.
-        let Ok(entry) = entry else { continue };
-        if !entry.file_type().is_dir() {
-            continue;
-        }
-        let path = entry.path();
-        if entry.depth() > 0
-            && options
-                .exclude
-                .iter()
-                .any(|pattern| entry.file_name() == pattern.as_str() || path == root.join(pattern))
-        {
-            walker.skip_current_dir();
-            continue;
-        }
-        if path.join(".git").symlink_metadata().is_ok() {
-            checkouts.push(Checkout {
-                repo_key: format!("dir:{}", path.display()),
-                name: entry.file_name().to_string_lossy().into_owned(),
-                path: Some(path.to_path_buf()),
-                unavailable: None,
-                copy: "checkout",
-                sources: Vec::new(),
-            });
-            walker.skip_current_dir();
-        }
+/// Frog's box-independent repository key: a committed `.frogid`, else
+/// `git:` and the first 16 hex digits of SHA-256 of the `origin` URL, else a
+/// box-local `path:` key of the canonical path.
+pub fn frog_key(frogid: Option<&str>, origin: Option<&str>, canonical: &Path) -> String {
+    fn short(text: &str) -> String {
+        let digest = Sha256::digest(text.as_bytes());
+        digest[..8]
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
     }
-    Ok(checkouts)
+    if let Some(id) = frogid.map(str::trim).filter(|id| !id.is_empty()) {
+        return id.to_owned();
+    }
+    if let Some(url) = origin.map(str::trim).filter(|url| !url.is_empty()) {
+        return format!("git:{}", short(url));
+    }
+    format!("path:{}", short(&canonical.to_string_lossy()))
 }
 
-impl FrogClient {
-    fn request(&self, args: &[&str]) -> Result<Value> {
-        ensure!(self.timeout_seconds > 0, "timeout must be positive");
-        let mut command = Command::new(&self.binary);
-        command.args(["--json", "--no-color", "--no-pager"]);
-        if let Some(workspace) = &self.workspace {
-            command.args(["--model-workspace", workspace]);
-        }
-        command.args(args);
-        let output = process::run(&mut command, self.timeout_seconds, None)
-            .context("run Frog (model-backed CLI required)")?;
-        let value: Value =
-            serde_json::from_slice(&output.stdout).context("Frog returned invalid JSON")?;
-        ensure!(
-            output.success && value["ok"] == true,
-            "Frog {}: {}",
-            args.join(" "),
-            value["error"].as_str().unwrap_or("request failed")
-        );
-        Ok(value)
-    }
-
-    pub fn discover(&self) -> Result<Vec<Checkout>> {
-        let response = self.request(&["repo", "list"])?;
-        let rows = response["repos"]
-            .as_array()
-            .context("Frog repo list has no repos array")?;
-        let mut checkouts = Vec::new();
-        let mut keys = BTreeSet::new();
-        for row in rows {
-            let key = row["repo_key"]
-                .as_str()
-                .filter(|key| !key.is_empty() && !key.starts_with('-'))
-                .context("Frog repository has no valid repo_key")?;
-            if !keys.insert(key.to_owned()) {
-                continue;
-            }
-            let mut checkout = Checkout {
-                repo_key: key.to_owned(),
-                name: row["name"].as_str().unwrap_or(key).to_owned(),
-                path: None,
-                unavailable: None,
-                copy: "checkout",
-                sources: Vec::new(),
-            };
-            // repo_path may contain a model identity rather than a filesystem
-            // path. whereis owns local projection and remote-only resolution.
-            let resolved = self.request(&["whereis", key]).and_then(|value| {
-                let path = value["local_path"]
-                    .as_str()
-                    .or_else(|| value["path"].as_str())
-                    .context("Frog whereis returned no local path")?;
-                let path = PathBuf::from(path);
-                ensure!(path.is_absolute(), "Frog local path must be absolute");
-                path.canonicalize().context("local checkout is unavailable")
-            });
-            match resolved {
-                Ok(path) => checkout.path = Some(path),
-                Err(error) => checkout.unavailable = Some(format!("{error:#}")),
-            }
-            checkouts.push(checkout);
-        }
-        Ok(checkouts)
-    }
+fn valid_key(key: &str) -> bool {
+    !key.is_empty() && !key.starts_with('-') && !key.chars().any(char::is_control)
 }
 
-fn git(path: &std::path::Path) -> Command {
-    let mut command = process::git(path);
-    for key in [
-        "GIT_DIR",
-        "GIT_WORK_TREE",
-        "GIT_INDEX_FILE",
-        "GIT_COMMON_DIR",
-    ] {
-        command.env_remove(key);
-    }
-    command
+/// Registry identities from `frog --json repo list`: (repo_key, name).
+pub fn parse_frog_list(value: &Value) -> Result<Vec<(String, String)>> {
+    ensure!(value["ok"] == true, "Frog repo list: {}", error_text(value));
+    let rows = value["repos"]
+        .as_array()
+        .context("Frog repo list has no repos array")?;
+    identities(rows, "repo_key", "name")
 }
 
-pub fn pull(
-    checkouts: Vec<Checkout>,
-    names: &[String],
-    dry_run: bool,
-    timeout_seconds: u64,
-) -> Result<Vec<PullResult>> {
-    ensure!(timeout_seconds > 0, "timeout must be positive");
-    // Validate the entire selection before modifying the first checkout.
+/// Registry identities from the model API's `repositories` result.
+pub fn parse_model_repositories(value: &Value) -> Result<Vec<(String, String)>> {
+    ensure!(
+        value["schema"] == MODEL_RESULT_SCHEMA,
+        "unexpected Frog model result schema"
+    );
+    let rows = value["items"]
+        .as_array()
+        .context("Frog model result carried no item list")?;
+    // The query cannot page; a full page may hide further repositories.
+    ensure!(
+        rows.len() < MODEL_REPOSITORY_LIMIT,
+        "Frog model API returned {MODEL_REPOSITORY_LIMIT} repositories, its unpaged maximum; the list may be truncated"
+    );
+    identities(rows, "id", "title")
+}
+
+fn identities(rows: &[Value], key: &str, name: &str) -> Result<Vec<(String, String)>> {
+    let mut seen = BTreeSet::new();
+    let mut found = Vec::new();
+    for row in rows {
+        let id = row[key]
+            .as_str()
+            .filter(|id| valid_key(id))
+            .context("Frog repository has no valid key")?;
+        if seen.insert(id.to_owned()) {
+            found.push((id.to_owned(), row[name].as_str().unwrap_or(id).to_owned()));
+        }
+    }
+    Ok(found)
+}
+
+/// A Frog or model API error payload as one line.
+pub fn error_text(value: &Value) -> String {
+    let error = &value["error"];
+    error
+        .as_str()
+        .or_else(|| error["message"].as_str())
+        .or_else(|| error["code"].as_str())
+        .unwrap_or("request failed")
+        .to_owned()
+}
+
+/// Selected checkouts in order. The whole selection is validated before the
+/// caller touches the first checkout; an empty selection means all.
+pub fn select(checkouts: Vec<Checkout>, names: &[String]) -> Result<Vec<Checkout>> {
     for name in names {
         let count = checkouts
             .iter()
             .filter(|repo| repo.name == *name || repo.repo_key == *name)
             .count();
-        ensure!(count > 0, "unknown Frog repository {name:?}");
+        ensure!(count > 0, "unknown repository {name:?}");
         ensure!(
             count == 1,
             "ambiguous repository {name:?}; select its repo_key"
         );
     }
-    let mut paths = BTreeSet::new();
-    let mut results = Vec::new();
-    for checkout in checkouts.into_iter().filter(|repo| {
-        names.is_empty() || names.iter().any(|n| *n == repo.name || *n == repo.repo_key)
-    }) {
-        let mut result = PullResult {
-            checkout,
-            status: "skipped".into(),
-            reason: None,
-            before: None,
-            after: None,
-        };
-        if let Some(path) = &result.checkout.path {
-            if !paths.insert(path.clone()) {
-                result.status = "duplicate".into();
-                result.reason = Some("checkout already included".into());
-            } else if let Err(error) = pull_one(&mut result, dry_run, timeout_seconds) {
-                result.status = "failed".into();
-                result.reason = Some(format!("{error:#}"));
-            }
-        } else {
-            result.reason = result.checkout.unavailable.clone();
-        }
-        results.push(result);
-    }
-    Ok(results)
+    Ok(checkouts
+        .into_iter()
+        .filter(|repo| {
+            names.is_empty() || names.iter().any(|n| *n == repo.name || *n == repo.repo_key)
+        })
+        .collect())
 }
 
-fn pull_one(result: &mut PullResult, dry_run: bool, timeout: u64) -> Result<()> {
-    let path = result
-        .checkout
-        .path
-        .as_ref()
-        .context("missing local path")?;
-    let top = process::text(git(path).args(["rev-parse", "--show-toplevel"]), timeout)
-        .context("not a Git working tree")?;
-    ensure!(
-        PathBuf::from(top).canonicalize()? == *path,
-        "registered path is not a Git working-tree root"
-    );
-    let branch = process::run(
-        git(path).args(["symbolic-ref", "--quiet", "HEAD"]),
-        timeout,
-        None,
-    )?;
-    if !branch.success {
-        result.reason = Some("detached HEAD".into());
-        return Ok(());
-    }
-    let upstream = process::run(
-        git(path).args(["rev-parse", "--verify", "@{upstream}"]),
-        timeout,
-        None,
-    )?;
-    if !upstream.success {
-        result.reason = Some("current branch has no upstream".into());
-        return Ok(());
-    }
-    let dirty = process::checked(
-        git(path).args(["status", "--porcelain", "--untracked-files=normal"]),
-        timeout,
-    )?;
-    if !dirty.is_empty() {
-        result.reason = Some("working tree has local changes".into());
-        return Ok(());
-    }
-    for state in [
-        "MERGE_HEAD",
-        "CHERRY_PICK_HEAD",
-        "REVERT_HEAD",
-        "rebase-merge",
-        "rebase-apply",
-    ] {
-        let state_path =
-            process::text(git(path).args(["rev-parse", "--git-path", state]), timeout)?;
-        if path.join(state_path).exists() {
-            result.reason = Some("Git operation is in progress".into());
-            return Ok(());
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sources_round_trip_and_reject_reserved_kinds() {
+        for text in [
+            "frog",
+            "frog:api",
+            "frog:http://localhost:9091",
+            "frog:unix:/run/frog.sock",
+            "dir:/srv/src",
+        ] {
+            assert_eq!(text.parse::<Source>().unwrap().to_string(), text);
+        }
+        for text in [
+            "s3://b/p",
+            "peer:laptop",
+            "frog:ftp://x",
+            "frog:unix:rel",
+            "dir:",
+        ] {
+            assert!(text.parse::<Source>().is_err(), "{text}");
         }
     }
-    result.before = Some(process::text(
-        git(path).args(["rev-parse", "HEAD"]),
-        timeout,
-    )?);
-    if dry_run {
-        result.status = "planned".into();
-        return Ok(());
-    }
-    let output = process::run(
-        git(path).args(["pull", "--ff-only", "--no-rebase", "--no-autostash"]),
-        timeout,
-        None,
-    )?;
-    result.after = Some(process::text(
-        git(path).args(["rev-parse", "HEAD"]),
-        timeout,
-    )?);
-    if !output.success {
-        bail!(
-            "git pull --ff-only failed (exit {:?}); inspect this checkout for divergence or remote errors",
-            output.code
+
+    #[test]
+    fn frog_key_matches_frog_rules() {
+        let path = Path::new("/srv/x");
+        assert_eq!(frog_key(Some(" id-1\n"), Some("u"), path), "id-1");
+        // sha256("https://example.invalid/r.git")[:16], as Frog computes it.
+        assert_eq!(
+            frog_key(None, Some("https://example.invalid/r.git\n"), path),
+            format!(
+                "git:{}",
+                &format!("{:x}", Sha256::digest(b"https://example.invalid/r.git"))[..16]
+            )
         );
+        assert!(frog_key(None, None, path).starts_with("path:"));
     }
-    result.status = if result.before == result.after {
-        "up-to-date"
-    } else {
-        "updated"
+
+    #[test]
+    fn model_results_need_schema_and_an_unsaturated_page() {
+        let rows = |n: usize| -> Vec<Value> {
+            (0..n)
+                .map(|i| serde_json::json!({"id": format!("git:{i}"), "title": "t"}))
+                .collect()
+        };
+        let ok = serde_json::json!({"schema": MODEL_RESULT_SCHEMA, "items": rows(2)});
+        assert_eq!(parse_model_repositories(&ok).unwrap().len(), 2);
+        let full = serde_json::json!({"schema": MODEL_RESULT_SCHEMA, "items": rows(200)});
+        assert!(parse_model_repositories(&full).is_err());
+        assert!(parse_model_repositories(&serde_json::json!({"items": []})).is_err());
     }
-    .into();
-    Ok(())
 }

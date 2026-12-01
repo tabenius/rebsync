@@ -411,3 +411,229 @@ fn combined_sources_merge_identities_and_report_partial_failure() {
     let (code, _) = rbq(root, &["list", "--source", "s3://bucket/prefix"]);
     assert_ne!(code, 0);
 }
+
+const TOKEN: &str = "fixture-token-0123456789abcdef0123456789";
+
+/// One HTTP/1.0 exchange: record the request head, answer the registry only
+/// to the right bearer token.
+fn answer(
+    stream: impl std::io::Read + std::io::Write,
+    body: &str,
+    log: &std::sync::Mutex<Vec<String>>,
+) {
+    use std::io::BufRead;
+    let mut reader = std::io::BufReader::new(stream);
+    let mut head = String::new();
+    loop {
+        let mut line = String::new();
+        if reader.read_line(&mut line).unwrap() == 0 || line == "\r\n" {
+            break;
+        }
+        head.push_str(&line);
+    }
+    let (status, body) = if head.contains(&format!("Authorization: Bearer {TOKEN}\r\n")) {
+        ("200 OK", body.to_owned())
+    } else {
+        (
+            "401 Unauthorized",
+            r#"{"error":{"code":"unauthorized","message":"bad token"}}"#.into(),
+        )
+    };
+    log.lock().unwrap().push(head);
+    let stream = reader.get_mut();
+    write!(
+        stream,
+        "HTTP/1.0 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    )
+    .unwrap();
+}
+
+type Log = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
+
+fn serve_tcp(body: String) -> (String, Log) {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+    let log = Log::default();
+    let seen = log.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            answer(stream.unwrap(), &body, &seen);
+        }
+    });
+    (url, log)
+}
+
+fn serve_unix(socket: &Path, body: String) -> Log {
+    let listener = std::os::unix::net::UnixListener::bind(socket).unwrap();
+    let log = Log::default();
+    let seen = log.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            answer(stream.unwrap(), &body, &seen);
+        }
+    });
+    log
+}
+
+/// Frog's Python key computation, as an independent oracle.
+fn python_key(origin: &str) -> String {
+    let output = Command::new("python3")
+        .args(["-c", "import hashlib,sys;print('git:'+hashlib.sha256(sys.argv[1].encode()).hexdigest()[:16])", origin])
+        .output()
+        .unwrap();
+    String::from_utf8(output.stdout).unwrap().trim().into()
+}
+
+fn rbq_api(root: &Path, env: &[(&str, &str)], args: &[&str]) -> (i32, Value, String) {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_rbq"));
+    command
+        .env("RBQ_FROG_BINARY", root.join("no-frog-here"))
+        .env("HOME", root)
+        .env_remove("RAGBAZ_SRC_ROOT");
+    for key in [
+        "FROG_MODEL_URL",
+        "FROG_MODEL_WORKSPACE",
+        "FROG_MODEL_TOKEN",
+        "FROG_MODEL_TOKEN_FILE",
+    ] {
+        command.env_remove(key);
+    }
+    let output = command
+        .envs(env.iter().copied())
+        .args(["--json", "repo"])
+        .args(args)
+        .output()
+        .unwrap();
+    let value = serde_json::from_slice(&output.stdout).unwrap_or(Value::Null);
+    (
+        output.status.code().unwrap(),
+        value,
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+    )
+}
+
+#[test]
+fn model_api_sources_resolve_checkouts_without_a_frog_process() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let remote = fixture(&root);
+    let key = python_key(remote.to_str().unwrap());
+    let body = json!({"schema": "frog.model-result.v1", "items": [
+        {"id": key, "title": "e-good"},
+        {"id": "git:ffffffffffffffff", "title": "elsewhere"},
+    ]})
+    .to_string();
+    fs::create_dir_all(root.join(".frog/model-server")).unwrap();
+    fs::write(root.join("token"), format!("{TOKEN}\n")).unwrap();
+    fs::write(
+        root.join(".frog/model-server/config.json"),
+        json!({"token_file": root.join("token"), "workspace": "ws one"}).to_string(),
+    )
+    .unwrap();
+    let (url, log) = serve_tcp(body.clone());
+    let source = format!("frog:{url}");
+    let frog_root = root.to_str().unwrap();
+    let (code, report, raw) = rbq_api(
+        &root,
+        &[],
+        &[
+            "list",
+            "--source",
+            &source,
+            "--frog-root",
+            frog_root,
+            "--max-depth",
+            "1",
+        ],
+    );
+    assert_eq!(code, 0, "{raw}");
+    // Every clone shares the origin; Frog's projection prefers the same name.
+    assert_eq!(report["repos"][0]["repo_key"], key.as_str());
+    assert_eq!(
+        report["repos"][0]["path"],
+        root.join("e-good").to_str().unwrap()
+    );
+    assert!(report["repos"][1]["path"].is_null());
+    let head = log.lock().unwrap()[0].clone();
+    assert!(
+        head.starts_with("GET /v1/workspaces/ws%20one/repositories?limit=200 "),
+        "{head}"
+    );
+    assert!(!root.join("calls").exists());
+    // A dir: source supplies paths by identity when no --frog-root is given.
+    let dir = format!("dir:{}", root.join("e-good").display());
+    let (code, report, raw) = rbq_api(
+        &root,
+        &[],
+        &[
+            "pull",
+            "e-good",
+            "--source",
+            &source,
+            "--source",
+            &dir,
+            "--max-depth",
+            "0",
+        ],
+    );
+    assert_eq!(code, 0, "{raw}");
+    assert_eq!(report["repos"][0]["status"], "updated");
+    assert_eq!(report["repos"][0]["sources"], json!([source, dir]));
+    // frog:api follows FROG_MODEL_URL; a wrong token is a failed source.
+    let (code, _, raw) = rbq_api(
+        &root,
+        &[
+            ("FROG_MODEL_URL", &url),
+            ("FROG_MODEL_TOKEN", &"x".repeat(40)),
+        ],
+        &["list", "--source", "frog:api"],
+    );
+    assert_eq!(code, 1, "{raw}");
+    // localhost may resolve to ::1 first; the server listens on 127.0.0.1.
+    let localhost = url.replace("127.0.0.1", "localhost");
+    let (code, _, raw) = rbq_api(
+        &root,
+        &[("FROG_MODEL_URL", &localhost)],
+        &[
+            "list",
+            "--source",
+            "frog:api",
+            "--frog-root",
+            frog_root,
+            "--max-depth",
+            "1",
+        ],
+    );
+    assert_eq!(code, 0, "{raw}");
+    // Plain HTTP leaves loopback only as an error, before any request.
+    let (code, _, _) = rbq_api(
+        &root,
+        &[],
+        &["list", "--source", "frog:http://frog.example.invalid"],
+    );
+    assert_eq!(code, 1);
+    // IPC: the same API over a Unix socket.
+    let socket = root.join("frog.sock");
+    let log = serve_unix(&socket, body);
+    let source = format!("frog:unix:{}", socket.display());
+    let (code, report, raw) = rbq_api(
+        &root,
+        &[],
+        &[
+            "list",
+            "--source",
+            &source,
+            "--frog-root",
+            frog_root,
+            "--max-depth",
+            "1",
+        ],
+    );
+    assert_eq!(code, 0, "{raw}");
+    assert_eq!(
+        report["repos"][0]["path"],
+        root.join("e-good").to_str().unwrap()
+    );
+    assert_eq!(log.lock().unwrap().len(), 1);
+}

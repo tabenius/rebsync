@@ -399,20 +399,31 @@ tested. No remote transfer status alone establishes owner-level recoverability.
 `rbq repo` (also `rebsync repo`) discovers Git checkouts from one or more
 `--source` options shared by `list` and `pull`:
 
-- `frog` (the default) reads the model-backed Frog registry with
-  `frog --json repo list`, then resolves each repository with
-  `frog --json whereis`. Frog's configured model server and box-local
-  projection own identity and paths; no legacy coordination database is read.
+- `frog` (the default) runs the model-backed Frog CLI: `frog --json repo list`,
+  then `frog --json whereis` per repository.
+- `frog:api`, `frog:https://HOST/…` (plain `http://` only to loopback) and
+  `frog:unix:/path/to.sock` read Frog's model API directly, with no Frog
+  process: over the network, or as IPC over a Unix socket. `frog:api` uses
+  Frog's own settings (`FROG_MODEL_URL`, else `~/.frog/model-server/config.json`,
+  else `http://localhost:9091/`). The bearer token comes from `FROG_MODEL_TOKEN`,
+  `FROG_MODEL_TOKEN_FILE` or that config's `token_file`, never from arguments;
+  redirects and proxies are not followed. The API knows identities only, so
+  this box's checkouts are found as Frog's local projection finds them: by
+  walking `--frog-root` (or `RAGBAZ_SRC_ROOT`) and matching Frog keys, or by
+  identity from any `dir:` source given alongside. The API's `repositories`
+  query cannot page; a full page of 200 is refused as possibly truncated.
 - `dir:PATH` walks `PATH` for directories holding `.git` (including worktree
   files), up to `--max-depth` (default 6). Symbolic links and the insides of
   checkouts are not walked. `--exclude NAME_OR_PATH` (repeatable) skips a
-  directory name or a path. Frog is not needed for directory-only discovery.
+  directory name or a path. Each checkout gets Frog's key: its `.frogid`, else
+  `git:` + 16 hex digits of SHA-256 of the `origin` URL, else a `path:` key.
 
-A checkout reported by several sources is listed once, keeping its Frog
-`repo_key`, with every reporting source in `sources`. When a source fails,
-the others still answer: the report lists the error under `sources` and the
-exit status is `2`. If every source fails, discovery is an error (exit `1`).
-`s3:`, `peer:`, `node:` and `sink:` sources are reserved and rejected for now.
+Checkouts reported by several sources merge by path, or by identity where
+one source has no path; Frog's name and key win. Several checkouts of one
+identity stay separate entries, so every location is kept. When a source
+fails, the others still answer: the report lists the error under `sources`
+and the exit status is `2`. If every source fails, discovery is an error
+(exit `1`). `s3:`, `peer:`, `node:` and `sink:` are reserved and rejected.
 
 ```bash
 rbq repo list --json
@@ -421,6 +432,7 @@ rbq repo pull rebsync mneme              # names or Frog repo keys
 rbq repo pull --all --dry-run            # inspect without fetching
 rbq repo pull --all                      # every available local checkout
 rbq repo list --source frog --source dir:/srv/ragbaz/src
+rbq repo list --source frog:api --frog-root /srv/ragbaz/src   # no Frog process
 rbq repo pull --source dir:/srv/ragbaz/src --exclude vendor --all --dry-run
 rbq repo pull-all --json                 # equivalent batch command
 rbq repo --frog-workspace local pull-all --timeout-seconds 120

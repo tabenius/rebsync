@@ -1958,6 +1958,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "rbq-native"
+version = "0.1.5"
+dependencies = [
+ "anyhow",
+ "rebsync-core",
+ "serde_json",
+ "tempfile",
+ "ureq",
+ "walkdir",
+]
+
+[[package]]
 name = "rbq-stream-wire"
 version = "0.1.0"
 dependencies = [
@@ -1990,6 +2002,7 @@ dependencies = [
  "clap",
  "clap_complete",
  "flate2",
+ "rbq-native",
  "rbq-stream-wire",
  "rebsync-core",
  "serde_json",

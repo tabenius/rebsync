@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/rebsync-core", "crates/rebsync-cli", "crates/rbq-stream-wire"]
+members = ["crates/rebsync-core", "crates/rbq-native", "crates/rebsync-cli", "crates/rbq-stream-wire"]
 exclude = ["apps/rebsync-app/src-tauri", "apps/rebsync-app/logic-tests", "vendor/tiny_http"]
 resolver = "2"
 

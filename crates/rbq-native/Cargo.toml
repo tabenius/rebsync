@@ -1,0 +1,23 @@
+[package]
+name = "rbq-native"
+description = "Native host adapters for rebsync-core: processes, sockets, network and filesystem walks."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = []
+# https:// Frog model endpoints (rustls/ring). Loopback HTTP and Unix-socket
+# IPC need no TLS stack, so lean and cross builds can leave this off.
+https = ["dep:ureq"]
+
+[dependencies]
+rebsync-core = { path = "../rebsync-core", default-features = false }
+anyhow.workspace = true
+serde_json.workspace = true
+walkdir = "2"
+ureq = { version = "2", default-features = false, features = ["tls"], optional = true }
+
+[dev-dependencies]
+tempfile.workspace = true

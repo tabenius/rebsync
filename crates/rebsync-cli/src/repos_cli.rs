@@ -1,11 +1,13 @@
 use anyhow::Result;
 use clap::{Args, Subcommand};
-use rebsync_core::repo_registry::{self, DirOptions, FrogClient, Source};
+use rbq_native::repos::NativeHost;
+use rebsync_core::repo_registry::{self, DirOptions, Source};
 use std::path::PathBuf;
 
 #[derive(Args)]
 pub struct RepoArgs {
-    /// Discovery source, repeatable: frog (default) or dir:PATH.
+    /// Discovery source, repeatable: frog (CLI, default), frog:api, frog:URL,
+    /// frog:unix:SOCKET (model API without a Frog process) or dir:PATH.
     #[arg(long = "source", global = true, value_name = "SOURCE")]
     sources: Vec<Source>,
     /// Deepest directory level walked by dir: sources.
@@ -20,6 +22,9 @@ pub struct RepoArgs {
     /// Override Frog's model workspace.
     #[arg(long, global = true)]
     frog_workspace: Option<String>,
+    /// Root walked to find this box's checkouts of model API repositories.
+    #[arg(long, global = true, env = "RAGBAZ_SRC_ROOT")]
+    frog_root: Option<PathBuf>,
     /// Timeout for each Frog or Git subprocess.
     #[arg(long, global = true, default_value_t = 120, value_parser = clap::value_parser!(u64).range(1..))]
     timeout_seconds: u64,
@@ -50,21 +55,22 @@ enum RepoAction {
 }
 
 pub fn run(args: &RepoArgs, json: bool, global_dry_run: bool) -> Result<i32> {
-    let client = FrogClient {
-        binary: args.frog_binary.clone(),
-        workspace: args.frog_workspace.clone(),
-        timeout_seconds: args.timeout_seconds,
-    };
     let sources = if args.sources.is_empty() {
         vec![Source::Frog]
     } else {
         args.sources.clone()
     };
-    let dir = DirOptions {
-        max_depth: args.max_depth,
-        exclude: args.exclude.clone(),
+    let host = NativeHost {
+        frog_binary: args.frog_binary.clone(),
+        frog_workspace: args.frog_workspace.clone(),
+        frog_root: args.frog_root.clone(),
+        dir: DirOptions {
+            max_depth: args.max_depth,
+            exclude: args.exclude.clone(),
+        },
+        timeout_seconds: args.timeout_seconds,
     };
-    let discovery = repo_registry::discover(&sources, &client, &dir)?;
+    let discovery = repo_registry::discover(&sources, &host)?;
     let partial = discovery.partial();
     if !json {
         for source in &discovery.sources {
@@ -113,7 +119,7 @@ pub fn run(args: &RepoArgs, json: bool, global_dry_run: bool) -> Result<i32> {
         RepoAction::PullAll { dry_run } => (&[][..], *dry_run),
     };
     let dry_run = dry_run || global_dry_run;
-    let results = repo_registry::pull(repos, names, dry_run, args.timeout_seconds)?;
+    let results = rbq_native::repos::pull(repos, names, dry_run, args.timeout_seconds)?;
     let attention = partial
         || results
             .iter()

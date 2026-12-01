@@ -6,7 +6,9 @@ license.workspace = true
 repository.workspace = true
 
 [features]
-default = ["storage", "peer", "serve", "secret-service", "term"]
+default = ["storage", "peer", "serve", "secret-service", "term", "https"]
+# https:// Frog model endpoints for rbq repo.
+https = ["rbq-native/https"]
 storage = ["rebsync-core/storage-object-store"]
 peer = ["storage", "rebsync-core/peer-http", "rebsync-core/peer-transport", "rebsync-core/peer-quic"]
 serve = ["storage", "rebsync-core/serve"]
@@ -27,6 +29,7 @@ path = "src/rebsync.rs"
 rbq-stream-wire = { path = "../rbq-stream-wire" }
 wait-timeout = "0.2"
 rebsync-core = { path = "../rebsync-core", default-features = false }
+rbq-native = { path = "../rbq-native", default-features = false }
 anyhow.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
