@@ -258,16 +258,30 @@ impl Unit {
 
 impl Request {
     pub fn from_json(bytes: &[u8]) -> Result<Self> {
-        ensure!(bytes.len() <= MAX_REQUEST_BYTES, "evacuation request too large");
+        ensure!(
+            bytes.len() <= MAX_REQUEST_BYTES,
+            "evacuation request too large"
+        );
         Ok(serde_json::from_slice(bytes)?)
     }
 
     pub fn plan(&self) -> Result<Plan> {
-        ensure!(self.schema == "rbq.evacuation-request.v1", "unknown evacuation profile");
+        ensure!(
+            self.schema == "rbq.evacuation-request.v1",
+            "unknown evacuation profile"
+        );
         ensure!(hex(&self.destination, 32), "invalid destination ID");
         ensure!(self.units.len() <= MAX_UNITS, "too many evacuation units");
-        ensure!(self.authorized.len() <= MAX_UNITS && self.verified.len() <= MAX_UNITS && self.partial.len() <= MAX_UNITS, "too many scope entries");
-        ensure!(self.available_bytes <= MAX_SAFE && self.available_ms <= MAX_SAFE, "budget exceeds wire range");
+        ensure!(
+            self.authorized.len() <= MAX_UNITS
+                && self.verified.len() <= MAX_UNITS
+                && self.partial.len() <= MAX_UNITS,
+            "too many scope entries"
+        );
+        ensure!(
+            self.available_bytes <= MAX_SAFE && self.available_ms <= MAX_SAFE,
+            "budget exceeds wire range"
+        );
         let t = &self.transport;
         ensure!(
             (1..=MAX_SAFE).contains(&t.bytes_per_second)
@@ -277,29 +291,71 @@ impl Request {
         );
         let mut units = BTreeMap::new();
         for unit in &self.units {
-            ensure!(hex(&unit.id, 32) && hex(&unit.original_sha256, 64) && hex(&unit.transfer_sha256, 64), "invalid unit identity");
-            ensure!(unit.bytes <= MAX_SAFE && unit.rebuild_minutes <= MAX_SAFE, "unit exceeds wire range");
-            ensure!((1..=100).contains(&unit.importance) && unit.urgency <= 3, "invalid owner ranking");
-            ensure!(unit.requires.len() <= MAX_DEPS, "too many required dependencies");
-            ensure!(unit.fidelity != Fidelity::Exact || unit.original_sha256 == unit.transfer_sha256, "exact transfer must preserve original identity");
-            ensure!(!unit.exact_required || matches!(unit.fidelity, Fidelity::Exact | Fidelity::Lossless), "nonexact representation forbidden for this unit");
-            ensure!(unit.utility != Utility::Progressive || !unit.requires.is_empty(), "progressive unit must name preceding required units");
-            ensure!(units.insert(unit.id.as_str(), unit).is_none(), "duplicate unit ID");
+            ensure!(
+                hex(&unit.id, 32)
+                    && hex(&unit.original_sha256, 64)
+                    && hex(&unit.transfer_sha256, 64),
+                "invalid unit identity"
+            );
+            ensure!(
+                unit.bytes <= MAX_SAFE && unit.rebuild_minutes <= MAX_SAFE,
+                "unit exceeds wire range"
+            );
+            ensure!(
+                (1..=100).contains(&unit.importance) && unit.urgency <= 3,
+                "invalid owner ranking"
+            );
+            ensure!(
+                unit.requires.len() <= MAX_DEPS,
+                "too many required dependencies"
+            );
+            ensure!(
+                unit.fidelity != Fidelity::Exact || unit.original_sha256 == unit.transfer_sha256,
+                "exact transfer must preserve original identity"
+            );
+            ensure!(
+                !unit.exact_required
+                    || matches!(unit.fidelity, Fidelity::Exact | Fidelity::Lossless),
+                "nonexact representation forbidden for this unit"
+            );
+            ensure!(
+                unit.utility != Utility::Progressive || !unit.requires.is_empty(),
+                "progressive unit must name preceding required units"
+            );
+            ensure!(
+                units.insert(unit.id.as_str(), unit).is_none(),
+                "duplicate unit ID"
+            );
         }
         let authorized: BTreeSet<&str> = self.authorized.iter().map(String::as_str).collect();
-        ensure!(authorized.len() == self.authorized.len() && authorized.iter().all(|id| units.contains_key(id)), "invalid authorization scope");
+        ensure!(
+            authorized.len() == self.authorized.len()
+                && authorized.iter().all(|id| units.contains_key(id)),
+            "invalid authorization scope"
+        );
         for unit in units.values() {
             let deps: BTreeSet<_> = unit.requires.iter().collect();
-            ensure!(deps.len() == unit.requires.len() && deps.iter().all(|id| units.contains_key(id.as_str())), "unknown or duplicate dependency");
+            ensure!(
+                deps.len() == unit.requires.len()
+                    && deps.iter().all(|id| units.contains_key(id.as_str())),
+                "unknown or duplicate dependency"
+            );
         }
         // Deterministic topological order, independent of input order.
         let mut remaining: BTreeSet<&str> = units.keys().copied().collect();
         let mut ordered = Vec::new();
         let mut visited = BTreeSet::new();
         while !remaining.is_empty() {
-            let ready: Vec<_> = remaining.iter().copied().filter(|id| {
-                units[id].requires.iter().all(|dep| visited.contains(dep.as_str()))
-            }).collect();
+            let ready: Vec<_> = remaining
+                .iter()
+                .copied()
+                .filter(|id| {
+                    units[id]
+                        .requires
+                        .iter()
+                        .all(|dep| visited.contains(dep.as_str()))
+                })
+                .collect();
             ensure!(!ready.is_empty(), "dependency cycle");
             for id in ready {
                 remaining.remove(id);
@@ -309,7 +365,10 @@ impl Request {
         }
         let mut delivered = BTreeSet::new();
         for v in &self.verified {
-            ensure!(authorized.contains(v.id.as_str()), "verified unit outside authorized scope");
+            ensure!(
+                authorized.contains(v.id.as_str()),
+                "verified unit outside authorized scope"
+            );
             let unit = units[v.id.as_str()];
             ensure!(
                 v.destination == self.destination
@@ -319,14 +378,18 @@ impl Request {
                 "verified evidence identity mismatch"
             );
             ensure!(
-                v.original_verified == matches!(unit.fidelity, Fidelity::Exact | Fidelity::Lossless),
+                v.original_verified
+                    == matches!(unit.fidelity, Fidelity::Exact | Fidelity::Lossless),
                 "verified evidence fidelity mismatch"
             );
             ensure!(delivered.insert(v.id.as_str()), "duplicate verified unit");
         }
         let mut partial = BTreeMap::new();
         for p in &self.partial {
-            ensure!(authorized.contains(p.id.as_str()), "partial unit outside authorized scope");
+            ensure!(
+                authorized.contains(p.id.as_str()),
+                "partial unit outside authorized scope"
+            );
             let unit = units[p.id.as_str()];
             ensure!(
                 p.destination == self.destination
@@ -339,7 +402,10 @@ impl Request {
                     && !delivered.contains(p.id.as_str()),
                 "partial evidence identity or range mismatch"
             );
-            ensure!(partial.insert(p.id.as_str(), p).is_none(), "duplicate partial unit");
+            ensure!(
+                partial.insert(p.id.as_str(), p).is_none(),
+                "duplicate partial unit"
+            );
         }
         // Physical byte receipt is not semantic completeness: a verified goal
         // still needs its required closure.
@@ -352,7 +418,10 @@ impl Request {
         for (&id, unit) in &units {
             if !authorized.contains(id) {
                 blocked.insert(id, DeferredReason::Unauthorized);
-            } else if unit.private && t.protection == Protection::PublicOnly && !delivered.contains(id) {
+            } else if unit.private
+                && t.protection == Protection::PublicOnly
+                && !delivered.contains(id)
+            {
                 blocked.insert(id, DeferredReason::Protection);
             } else if !delivered.contains(id) {
                 let prefix = if t.resumable_verified_fragments {
@@ -361,8 +430,12 @@ impl Request {
                     0
                 };
                 match t.cost(unit, prefix) {
-                    Some(cost) => { costs.insert(id, cost); }
-                    None => { blocked.insert(id, DeferredReason::Transport); }
+                    Some(cost) => {
+                        costs.insert(id, cost);
+                    }
+                    None => {
+                        blocked.insert(id, DeferredReason::Transport);
+                    }
                 }
             }
         }
@@ -376,8 +449,14 @@ impl Request {
             }
             closures.insert(id, closure);
         }
-        let goals: Vec<_> = ordered.iter().copied().filter(|id| units[id].utility != Utility::DependencyOnly).collect();
-        let already_usable: BTreeSet<&str> = goals.iter().copied()
+        let goals: Vec<_> = ordered
+            .iter()
+            .copied()
+            .filter(|id| units[id].utility != Utility::DependencyOnly)
+            .collect();
+        let already_usable: BTreeSet<&str> = goals
+            .iter()
+            .copied()
             .filter(|id| closures[id].iter().all(|dep| delivered.contains(dep)))
             .collect();
         let mut usable = already_usable.clone();
@@ -388,7 +467,9 @@ impl Request {
             let mut best: Option<(&str, u8, u8, u128, u128)> = None;
             for &goal in &goals {
                 let closure = &closures[goal];
-                if closure.iter().all(|id| selected.contains(id)) || closure.iter().any(|id| blocked.contains_key(id)) {
+                if closure.iter().all(|id| selected.contains(id))
+                    || closure.iter().any(|id| blocked.contains_key(id))
+                {
                     continue;
                 }
                 let mut bytes = 0_u128;
@@ -398,7 +479,9 @@ impl Request {
                     bytes += u128::from(cost.bytes);
                     ms += u128::from(cost.ms);
                 }
-                if bytes > u128::from(self.available_bytes - total_bytes) || ms > u128::from(self.available_ms - total_ms) {
+                if bytes > u128::from(self.available_bytes - total_bytes)
+                    || ms > u128::from(self.available_ms - total_ms)
+                {
                     continue;
                 }
                 let (tier, urgency, value) = units[goal].rank(self.mode);
@@ -415,7 +498,9 @@ impl Request {
                     best = Some(candidate);
                 }
             }
-            let Some((goal, _, _, _, _)) = best else { break };
+            let Some((goal, _, _, _, _)) = best else {
+                break;
+            };
             for &id in &ordered {
                 if !closures[goal].contains(id) || !selected.insert(id) {
                     continue;
@@ -449,20 +534,36 @@ impl Request {
                 });
             }
         }
-        let planned_goals = usable.difference(&already_usable).map(|id| (*id).into()).collect();
-        let unfulfilled_goals = goals.iter().filter(|id| !usable.contains(*id)).map(|id| (*id).into()).collect();
-        let deferred = units.keys().filter(|id| !selected.contains(*id)).map(|&id| {
-            let reason = blocked.get(id).copied().unwrap_or_else(|| {
-                if closures[id].iter().any(|dep| blocked.contains_key(dep)) {
-                    DeferredReason::Dependency
-                } else if units[id].utility == Utility::DependencyOnly && !goals.iter().any(|g| closures[g].contains(id)) {
-                    DeferredReason::NotRequested
-                } else {
-                    DeferredReason::Budget
+        let planned_goals = usable
+            .difference(&already_usable)
+            .map(|id| (*id).into())
+            .collect();
+        let unfulfilled_goals = goals
+            .iter()
+            .filter(|id| !usable.contains(*id))
+            .map(|id| (*id).into())
+            .collect();
+        let deferred = units
+            .keys()
+            .filter(|id| !selected.contains(*id))
+            .map(|&id| {
+                let reason = blocked.get(id).copied().unwrap_or_else(|| {
+                    if closures[id].iter().any(|dep| blocked.contains_key(dep)) {
+                        DeferredReason::Dependency
+                    } else if units[id].utility == Utility::DependencyOnly
+                        && !goals.iter().any(|g| closures[g].contains(id))
+                    {
+                        DeferredReason::NotRequested
+                    } else {
+                        DeferredReason::Budget
+                    }
+                });
+                Deferred {
+                    id: id.into(),
+                    reason,
                 }
-            });
-            Deferred { id: id.into(), reason }
-        }).collect();
+            })
+            .collect();
         Ok(Plan {
             schema: "rbq.evacuation-plan.v1".into(),
             destination: self.destination.clone(),
@@ -483,7 +584,10 @@ impl Request {
 mod tests {
     use super::*;
     fn fixture() -> Request {
-        Request::from_json(include_bytes!("../../../contracts/evacuation-request.v1.example.json")).unwrap()
+        Request::from_json(include_bytes!(
+            "../../../contracts/evacuation-request.v1.example.json"
+        ))
+        .unwrap()
     }
 
     #[test]
@@ -496,7 +600,10 @@ mod tests {
         assert_eq!(plan.steps[2].id, "3".repeat(32));
         assert_eq!(plan.estimated_bytes, 4500);
         r.units.reverse();
-        assert_eq!(serde_json::to_value(r.plan()?)?, serde_json::to_value(plan)?);
+        assert_eq!(
+            serde_json::to_value(r.plan()?)?,
+            serde_json::to_value(plan)?
+        );
         Ok(())
     }
 
