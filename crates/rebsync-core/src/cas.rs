@@ -188,7 +188,10 @@ impl<'a> Cas<'a> {
         let created = match self.storage.head(&key) {
             Ok(_) => false,
             Err(StorageError::NotFound(_)) => {
-                matches!(self.storage.put_if_absent(&key, data)?, PutOutcome::Created(_))
+                matches!(
+                    self.storage.put_if_absent(&key, data)?,
+                    PutOutcome::Created(_)
+                )
             }
             Err(error) => return Err(error),
         };
@@ -207,12 +210,17 @@ mod tests {
     #[test]
     fn stable_wire_reference_and_key() {
         let reference = ChunkRef::new(DOMAIN, DIGEST, 5).unwrap();
-        let vector: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../contracts/cas-chunk.v1.vectors.json"
-        ))
-        .unwrap();
-        assert_eq!(serde_json::to_value(&reference).unwrap(), vector["reference"]);
-        assert_eq!(reference.key().unwrap().as_str(), vector["key"].as_str().unwrap());
+        let vector: serde_json::Value =
+            serde_json::from_str(include_str!("../../../contracts/cas-chunk.v1.vectors.json"))
+                .unwrap();
+        assert_eq!(
+            serde_json::to_value(&reference).unwrap(),
+            vector["reference"]
+        );
+        assert_eq!(
+            reference.key().unwrap().as_str(),
+            vector["key"].as_str().unwrap()
+        );
         assert_eq!(
             serde_json::from_value::<ChunkRef>(vector["reference"].clone()).unwrap(),
             reference
@@ -272,7 +280,10 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let storage = crate::FsObjectStorage::open(root.path())?.without_hard_links();
         let cas = Cas::new(&storage, DOMAIN)?;
-        assert!(matches!(cas.put(b"hello"), Err(StorageError::Unsupported(_))));
+        assert!(matches!(
+            cas.put(b"hello"),
+            Err(StorageError::Unsupported(_))
+        ));
         assert!(storage.list_prefix("", 0)?.is_empty());
         Ok(())
     }
