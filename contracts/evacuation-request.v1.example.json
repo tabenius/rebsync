@@ -1,0 +1,93 @@
+{
+  "schema": "rbq.evacuation-request.v1",
+  "destination": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "mode": "lifeboat",
+  "available_bytes": 5000,
+  "available_ms": 10000,
+  "transport": {
+    "bytes_per_second": 1000,
+    "max_fragment_bytes": 2000,
+    "fragment_overhead_ms": 100,
+    "resumable_verified_fragments": true,
+    "protection": "trusted_recipient"
+  },
+  "units": [
+    {
+      "id": "11111111111111111111111111111111",
+      "original_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "transfer_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "bytes": 1000,
+      "class": "contract",
+      "recoverability": "irreplaceable",
+      "fidelity": "exact",
+      "exact_required": true,
+      "utility": "standalone",
+      "private": true,
+      "importance": 90,
+      "urgency": 0,
+      "rebuild_minutes": 0,
+      "requires": []
+    },
+    {
+      "id": "22222222222222222222222222222222",
+      "original_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "transfer_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "bytes": 1500,
+      "class": "decision",
+      "recoverability": "irreplaceable",
+      "fidelity": "exact",
+      "exact_required": true,
+      "utility": "standalone",
+      "private": true,
+      "importance": 90,
+      "urgency": 0,
+      "rebuild_minutes": 0,
+      "requires": [
+        "11111111111111111111111111111111"
+      ]
+    },
+    {
+      "id": "33333333333333333333333333333333",
+      "original_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+      "transfer_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+      "bytes": 2000,
+      "class": "original",
+      "recoverability": "irreplaceable",
+      "fidelity": "exact",
+      "exact_required": true,
+      "utility": "progressive",
+      "private": true,
+      "importance": 90,
+      "urgency": 0,
+      "rebuild_minutes": 0,
+      "requires": [
+        "22222222222222222222222222222222"
+      ]
+    },
+    {
+      "id": "44444444444444444444444444444444",
+      "original_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+      "transfer_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+      "bytes": 200000,
+      "class": "derived",
+      "recoverability": "reproducible",
+      "fidelity": "exact",
+      "exact_required": true,
+      "utility": "standalone",
+      "private": true,
+      "importance": 90,
+      "urgency": 0,
+      "rebuild_minutes": 14400,
+      "requires": [
+        "11111111111111111111111111111111"
+      ]
+    }
+  ],
+  "authorized": [
+    "11111111111111111111111111111111",
+    "22222222222222222222222222222222",
+    "33333333333333333333333333333333",
+    "44444444444444444444444444444444"
+  ],
+  "verified": []
+}

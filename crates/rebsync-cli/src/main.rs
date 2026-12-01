@@ -107,6 +107,11 @@ enum CompletionAction {
 }
 #[derive(Subcommand)]
 enum Action {
+    /// Plan an evacuation from a private, explicitly classified inventory. No transfer.
+    Evacuate {
+        /// Versioned JSON inventory, authorized destination and transport budget.
+        plan: PathBuf,
+    },
     /// Navigate authorized Dash artifacts using read-only private MCP tools (JSON).
     Artifacts(artifacts_cli::ArtifactArgs),
     /// Access your private Dash-hosted RBQ repository (JSON output, no local sync).
@@ -2423,6 +2428,7 @@ fn entry() -> Result<i32> {
                         | Action::Repository(_)
                         | Action::Dash(_)
                         | Action::Artifacts(_)
+                        | Action::Evacuate { .. }
                 )
             ),
         cli.json,
@@ -2466,6 +2472,19 @@ fn entry() -> Result<i32> {
     }
     if let Some(Action::Dash(args)) = &cli.command {
         return dash_cli::run(args);
+    }
+    if let Some(Action::Evacuate { plan }) = &cli.command {
+        use std::io::Read;
+        if cli.apply {
+            bail!("evacuation v1 is planning only; omit --apply");
+        }
+        let mut bytes = Vec::new();
+        std::fs::File::open(plan)?
+            .take(rebsync_core::evacuation::MAX_REQUEST_BYTES as u64 + 1)
+            .read_to_end(&mut bytes)?;
+        let request = rebsync_core::evacuation::Request::from_json(&bytes)?;
+        println!("{}", serde_json::to_string_pretty(&request.plan()?)?);
+        return Ok(0);
     }
     let config = load_config(ConfigOverrides {
         rbq_home: cli.home,
@@ -2562,6 +2581,7 @@ fn entry() -> Result<i32> {
         Some(Action::Binaries { command }) => {
             return binaries_action(&config.config, command, cli.json);
         }
+        Some(Action::Evacuate { .. }) => unreachable!("handled before config"),
         Some(Action::Status {
             watch,
             preservation_export,

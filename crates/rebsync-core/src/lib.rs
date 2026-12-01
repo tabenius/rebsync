@@ -9,6 +9,7 @@ pub mod blob;
 pub mod cas;
 pub mod config;
 pub mod credentials;
+pub mod evacuation;
 #[cfg(feature = "peer-http")]
 pub mod dash_pairing;
 #[cfg(feature = "storage-object-store")]
