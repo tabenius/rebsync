@@ -125,7 +125,7 @@ pub fn ingest(cas: &Cas<'_>, mut input: impl Read, chunk_bytes: u64) -> Result<B
     Ok(recipe)
 }
 
-fn reconstruct(
+pub(crate) fn reconstruct(
     source: &dyn ChunkSource,
     recipe: &BlobRecipe,
     mut output: impl Write,

@@ -6,7 +6,7 @@ identity (`Inbox`, `InboxError`, `InboxChange`, `OsMachineId`). It does not enab
 migration. The feature remains disabled by default.
 
 The canonical source is `https://github.com/tabenius/ragbaz-unit-core.git`,
-revision `84857388b4a25d5455a43e156c5e689f3bdcfa58`, version 0.1.0,
+revision `04f0894258dc613010591ada8ef8119af5c113ef`, version 0.1.0,
 licensed MIT OR Apache-2.0. Core depends on it with `default-features = false`
 (portable); `rbq-native` enables its `native` and `inbox` features. Cargo fetches this immutable revision; a sibling
 development checkout is not required. Initial resolution needs access to the

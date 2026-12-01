@@ -18,6 +18,7 @@ pub mod rbq_contract;
 pub mod receipt;
 pub mod recovery;
 pub mod repo_registry;
+pub mod sessions;
 pub mod storage;
 pub mod transfer;
 #[cfg(feature = "unit-core")]
