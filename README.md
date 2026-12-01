@@ -96,6 +96,33 @@ See [the working TOML example](examples/rbq.toml). YAML has the same structure.
 Configuration explain redacts the backup repository URL, since URLs can contain
 credentials. Never put secrets into configuration or source control.
 
+### Named peers
+
+`[peers.NAME]` holds portable peer descriptions. Names are short labels used to
+select a peer; the peer's key or token is not part of the name. The model lives
+in `rebsync-core::peer_config`, so parsing and validation work in wasm as well
+as on a native box; only the native host resolves a selected peer into HTTP or
+paired QUIC I/O.
+
+```toml
+[peers.phone]
+connection = "rbq+https://PHONE_IP:PORT/v1?peer=ID-SHOWN-BY-THE-APP"
+token_file = "/private/path/peer-token"   # chmod 600
+description = "phone"
+
+[peers.laptop]
+connection = "paired:laptop"              # rbq peer pair; no token file needed
+```
+
+HTTPS peers must pin the identity shown by the app. HTTP peers must name an
+owner-only `token_file`; inline `token=…` is rejected. Paired peers use the
+signed pairing key instead. `rbq config explain` prints only token-free
+connections, file paths and descriptions.
+
+This pass defines and validates the configuration model. Live peer inventory
+queries and `--source peer:NAME` repository discovery are deliberately not
+wired yet; no command contacts a configured peer merely because it is listed.
+
 ## Encrypted preservation
 
 Configure an **existing** restic repository and a separate password file (or

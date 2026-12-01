@@ -102,3 +102,14 @@ write_instructions = true
 [fleet]
 host = "kali-1"
 root = "/srv/ragbaz/src/vendors/ragbaz/head"
+
+# Named peers are portable configuration: names, connection syntax and the
+# token-file rule are validated by rebsync-core. Nothing is contacted until a
+# native command actually selects one.
+# [peers.phone]
+# connection = "rbq+https://PHONE_IP:PORT/v1?peer=ID-SHOWN-BY-THE-APP"
+# token_file = "/private/path/peer-token"  # chmod 600; never inline token=
+# description = "phone"
+#
+# [peers.laptop]
+# connection = "paired:laptop"             # rbq peer pair; key authenticates

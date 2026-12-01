@@ -24,6 +24,10 @@ pub struct Config {
     pub git_layer: crate::gitlayer::GitLayerConfig,
     pub reconcile: Reconcile,
     pub fleet: Fleet,
+    /// Named rbq peers: portable types validated by rebsync-core. The native
+    /// host resolves a selected peer only when a command actually uses it.
+    #[serde(default)]
+    pub peers: rebsync_core::peer_config::PeerCatalog,
     pub command_timeout_seconds: u64,
 }
 
@@ -189,6 +193,7 @@ impl Config {
                 host: "kali-1".into(),
                 root: "/srv/ragbaz/src/vendors/ragbaz/head".into(),
             },
+            peers: Default::default(),
             command_timeout_seconds: 120,
         }
     }
@@ -268,6 +273,7 @@ impl Config {
                 bail!("dataset name cannot be empty");
             }
         }
+        self.peers.validate().context("peers configuration")?;
         Ok(())
     }
 }
@@ -521,6 +527,15 @@ pub fn load_config_at(
     for dataset in &mut config.backup.datasets {
         dataset.path = absolute(dataset.path.clone(), &config.rbq_home);
     }
+    for peer in config.peers.peers.values_mut() {
+        if let Some(path) = peer.token_file.take() {
+            peer.token_file = Some(
+                absolute(PathBuf::from(path), &config.rbq_home)
+                    .display()
+                    .to_string(),
+            );
+        }
+    }
     config.validate()?;
     Ok(EffectiveConfig {
         config,
@@ -579,6 +594,53 @@ mod tests {
         assert!(load_config_at(t.path().into(), t.path().join("xdg"), Default::default()).is_err());
         fs::write(t.path().join("rbq.yaml"), "version: 1\n")?;
         assert!(load_config_at(t.path().into(), t.path().join("xdg"), Default::default()).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn named_peers_are_loaded_validated_and_redacted() -> Result<()> {
+        let t = tempfile::tempdir()?;
+        let home = t.path().join("home");
+        fs::create_dir_all(&home)?;
+        let xdg = t.path().join("xdg");
+        let explicit = t.path().join("peers.toml");
+        let pin = "a".repeat(64);
+        let load = || {
+            load_config_at(
+                home.clone(),
+                xdg.clone(),
+                ConfigOverrides {
+                    config: Some(explicit.clone()),
+                    ..Default::default()
+                },
+            )
+        };
+        fs::write(
+            &explicit,
+            format!(
+                "[peers.phone]\nconnection = \"rbq+https://phone.local:8787/v1?peer={pin}&token=SECRET\"\ntoken_file = \"peer-token\"\n"
+            ),
+        )?;
+        assert!(load().is_err(), "inline peer token was accepted");
+
+        fs::write(
+            &explicit,
+            format!(
+                "[peers.phone]\nconnection = \"rbq+https://phone.local:8787/v1?peer={pin}\"\ntoken_file = \"peer-token\"\n\n[peers.laptop]\nconnection = \"paired:laptop\"\n"
+            ),
+        )?;
+        let effective = load()?;
+        let phone = effective.config.peers.get("phone").context("phone peer")?;
+        assert_eq!(
+            phone.token_file.as_deref(),
+            Some(home.join("peer-token").to_str().unwrap())
+        );
+        assert!(effective.config.peers.get("laptop").is_some());
+        let redacted = serde_json::to_value(effective.config.peers.redacted())?;
+        let text = redacted.to_string();
+        assert!(!text.contains("SECRET"));
+        assert!(text.contains("phone.local:8787"));
+        assert!(text.contains("paired:laptop"));
         Ok(())
     }
 }

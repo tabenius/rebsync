@@ -2802,6 +2802,9 @@ fn entry() -> Result<i32> {
             if value["config"]["backup"]["repository"].is_string() {
                 value["config"]["backup"]["repository"] = "<configured; redacted>".into();
             }
+            // Peer connections are token-free by validation, but the redacted
+            // catalog is the only view explain prints.
+            value["config"]["peers"] = serde_json::to_value(config.config.peers.redacted())?;
             println!("{}", serde_json::to_string_pretty(&value)?);
             return Ok(0);
         }
