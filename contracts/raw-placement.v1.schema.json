@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ragbaz:rbq:raw-placement:v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "store",
+    "chunk",
+    "location"
+  ],
+  "properties": {
+    "schema": {
+      "const": "rbq.raw-placement.v1"
+    },
+    "store": {
+      "type": "string",
+      "minLength": 32,
+      "maxLength": 32,
+      "pattern": "^[a-f0-9]{32}$"
+    },
+    "chunk": {
+      "$ref": "urn:ragbaz:rbq:cas-chunk:v1"
+    },
+    "location": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "loose"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "sha256",
+            "size",
+            "offset"
+          ],
+          "properties": {
+            "kind": {
+              "const": "pack"
+            },
+            "sha256": {
+              "type": "string",
+              "minLength": 64,
+              "maxLength": 64,
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "size": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 68719476736
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 68719476735
+            }
+          }
+        }
+      ]
+    }
+  }
+}
