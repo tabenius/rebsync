@@ -278,7 +278,11 @@ impl crate::backup::BackupEngine for ResticCli<'_> {
         Ok(exact.into())
     }
 
-    fn observe_snapshot(&mut self, source: &Path, id: &str) -> Result<crate::backup::SnapshotObservation> {
+    fn observe_snapshot(
+        &mut self,
+        source: &Path,
+        id: &str,
+    ) -> Result<crate::backup::SnapshotObservation> {
         crate::backup::validate_snapshot_id(id)?;
         let mut verify = restic(self.config)?;
         verify.args(["cat", "snapshot", id]);
@@ -291,7 +295,9 @@ impl crate::backup::BackupEngine for ResticCli<'_> {
             self.config.command_timeout_seconds,
         )?;
         let value: Value = serde_json::from_slice(&bytes)?;
-        let tree = value["tree"].as_str().context("restic snapshot has no content tree")?;
+        let tree = value["tree"]
+            .as_str()
+            .context("restic snapshot has no content tree")?;
         crate::backup::SnapshotObservation::new(self.kind(), id, tree)
     }
 
@@ -318,11 +324,8 @@ pub(crate) fn restic_backup(
     tag: &str,
     journal: &mut Journal,
 ) -> Result<String> {
-    let observation = crate::backup::backup_observed(
-        &mut ResticCli { config, journal },
-        source,
-        tag,
-    )?;
+    let observation =
+        crate::backup::backup_observed(&mut ResticCli { config, journal }, source, tag)?;
     Ok(observation.snapshot_id)
 }
 
