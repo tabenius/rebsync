@@ -143,8 +143,14 @@ pub fn serve_one(
 /// Transport-independent range semantics. The legacy JSON/framing profile
 /// has separate bounds; no frame length is a semantic invariant.
 pub fn validate_range(req: &Request) -> io::Result<()> {
-    check(req.schema == "rbq.stream-read.v1" && hex(&req.grant, 32), "invalid request identity")?;
-    check(req.offset.checked_add(req.length).is_some(), "range overflow")
+    check(
+        req.schema == "rbq.stream-read.v1" && hex(&req.grant, 32),
+        "invalid request identity",
+    )?;
+    check(
+        req.offset.checked_add(req.length).is_some(),
+        "range overflow",
+    )
 }
 
 /// Incremental verifier shared by native readers and host-mediated WASM.
@@ -169,7 +175,10 @@ impl Verifier {
     /// budgets, timeouts, backpressure and negotiated framing.
     pub fn new_semantic(req: Request, expected_sha256: Option<&str>) -> io::Result<Self> {
         validate_range(&req)?;
-        check(expected_sha256.is_none_or(|s| hex(s, 64)), "invalid expected digest")?;
+        check(
+            expected_sha256.is_none_or(|s| hex(s, 64)),
+            "invalid expected digest",
+        )?;
         Ok(Self {
             req,
             expected: expected_sha256.map(str::to_owned),
@@ -182,11 +191,16 @@ impl Verifier {
     }
 
     fn active(&self) -> io::Result<()> {
-        check(!self.failed && self.report.is_none(), "stream already ended or failed")
+        check(
+            !self.failed && self.report.is_none(),
+            "stream already ended or failed",
+        )
     }
 
     fn poison<T>(&mut self, result: io::Result<T>) -> io::Result<T> {
-        if result.is_err() { self.failed = true; }
+        if result.is_err() {
+            self.failed = true;
+        }
         result
     }
 
@@ -205,7 +219,10 @@ impl Verifier {
     pub fn data(&mut self, bytes: &[u8], staging: &mut impl Write) -> io::Result<()> {
         let result = (|| {
             self.active()?;
-            check(self.begun && bytes.len() as u64 <= self.req.length - self.done, "invalid data length")?;
+            check(
+                self.begun && bytes.len() as u64 <= self.req.length - self.done,
+                "invalid data length",
+            )?;
             staging.write_all(bytes)?;
             self.hash.update(bytes);
             self.done += bytes.len() as u64;
@@ -218,11 +235,17 @@ impl Verifier {
         let result = (|| {
             self.active()?;
             let digest = format!("{:x}", self.hash.clone().finalize());
-            check(self.begun && report.schema == "rbq.stream-report.v1"
-                && report.grant == self.req.grant && report.offset == self.req.offset
-                && report.length == self.req.length && self.done == self.req.length
-                && report.sha256 == digest && self.expected.as_ref().is_none_or(|s| s == &digest),
-                "stream verification failed")?;
+            check(
+                self.begun
+                    && report.schema == "rbq.stream-report.v1"
+                    && report.grant == self.req.grant
+                    && report.offset == self.req.offset
+                    && report.length == self.req.length
+                    && self.done == self.req.length
+                    && report.sha256 == digest
+                    && self.expected.as_ref().is_none_or(|s| s == &digest),
+                "stream verification failed",
+            )?;
             staging.flush()?;
             self.report = Some(report);
             Ok(())
@@ -230,22 +253,27 @@ impl Verifier {
         self.poison(result)
     }
 
-    pub fn progress(&self) -> u64 { self.done }
+    pub fn progress(&self) -> u64 {
+        self.done
+    }
 
-    pub fn abort(&mut self) { self.failed = true; }
+    pub fn abort(&mut self) {
+        self.failed = true;
+    }
 
     /// Legacy framing adapter; only this profile has the historical bounds.
     pub fn accept(&mut self, kind: u8, bytes: &[u8], staging: &mut impl Write) -> io::Result<()> {
-        let result = (|| {
-            match kind {
-                2 => self.begin(&decode::<Request>(bytes)?),
-                3 => {
-                    check(!bytes.is_empty() && bytes.len() <= BLOCK, "legacy data frame exceeds policy")?;
-                    self.data(bytes, staging)
-                }
-                4 => self.end(decode::<Report>(bytes)?, staging),
-                _ => Err(invalid("unexpected or failed stream frame")),
+        let result = (|| match kind {
+            2 => self.begin(&decode::<Request>(bytes)?),
+            3 => {
+                check(
+                    !bytes.is_empty() && bytes.len() <= BLOCK,
+                    "legacy data frame exceeds policy",
+                )?;
+                self.data(bytes, staging)
             }
+            4 => self.end(decode::<Report>(bytes)?, staging),
+            _ => Err(invalid("unexpected or failed stream frame")),
         })();
         self.poison(result)
     }
@@ -473,26 +501,47 @@ mod tests {
     #[test]
     fn semantic_verification_is_independent_of_frame_and_range_limits() -> io::Result<()> {
         let data = vec![42; BLOCK * 3 + 17];
-        let req = Request { length: data.len() as u64, ..request() };
+        let req = Request {
+            length: data.len() as u64,
+            ..request()
+        };
         let digest = format!("{:x}", Sha256::digest(&data));
-        let report = Report { schema: "rbq.stream-report.v1".into(), grant: req.grant.clone(),
-            offset: req.offset, length: req.length, sha256: digest.clone() };
+        let report = Report {
+            schema: "rbq.stream-report.v1".into(),
+            grant: req.grant.clone(),
+            offset: req.offset,
+            length: req.length,
+            sha256: digest.clone(),
+        };
         for stride in [1, 333, BLOCK * 2, data.len()] {
             let mut verifier = Verifier::new_semantic(req.clone(), Some(&digest))?;
             let mut stage = vec![];
             verifier.begin(&req)?;
-            for frame in data.chunks(stride) { verifier.data(frame, &mut stage)?; }
+            for frame in data.chunks(stride) {
+                verifier.data(frame, &mut stage)?;
+            }
             verifier.end(report.clone(), &mut stage)?;
             assert_eq!(verifier.progress(), req.length);
             assert_eq!(verifier.finish()?, report);
             assert_eq!(stage, data);
         }
-        let wide = Request { offset: u64::MAX - 100, length: 100, ..req.clone() };
+        let wide = Request {
+            offset: u64::MAX - 100,
+            length: 100,
+            ..req.clone()
+        };
         assert!(wide.validate().is_err());
         assert!(Verifier::new_semantic(wide, None).is_ok());
-        let huge = Request { length: MAX_RANGE + 1, ..req.clone() };
+        let huge = Request {
+            length: MAX_RANGE + 1,
+            ..req.clone()
+        };
         assert!(Verifier::new_semantic(huge, None).is_ok());
-        let overflow = Request { offset: u64::MAX, length: 1, ..req };
+        let overflow = Request {
+            offset: u64::MAX,
+            length: 1,
+            ..req
+        };
         assert!(Verifier::new_semantic(overflow, None).is_err());
         Ok(())
     }
