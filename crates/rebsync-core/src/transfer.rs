@@ -37,18 +37,27 @@ impl Intent {
     }
 
     pub fn from_json(bytes: &[u8]) -> Result<Self> {
-        ensure!(bytes.len() <= MAX_DESCRIPTOR_BYTES, "intent exceeds byte limit");
+        ensure!(
+            bytes.len() <= MAX_DESCRIPTOR_BYTES,
+            "intent exceeds byte limit"
+        );
         let intent: Self = serde_json::from_slice(bytes)?;
         intent.id()?;
         Ok(intent)
     }
 
     pub fn id(&self) -> Result<String> {
-        ensure!(self.schema == "rbq.transfer-intent.v1", "unknown transfer intent");
+        ensure!(
+            self.schema == "rbq.transfer-intent.v1",
+            "unknown transfer intent"
+        );
         ChunkRef::new(&self.domain, &self.recipe_id, 1)?;
         ChunkRef::new(&self.session, &self.representation_sha256, 1)?;
         ChunkRef::new(&self.destination, &self.representation_sha256, 1)?;
-        ensure!(self.size <= 17_592_186_044_416, "representation exceeds recipe limit");
+        ensure!(
+            self.size <= 17_592_186_044_416,
+            "representation exceeds recipe limit"
+        );
         let mut hash = Sha256::new();
         hash.update(b"rbq.transfer-intent.v1\0");
         hash.update(self.session.as_bytes());
@@ -74,7 +83,10 @@ pub struct PrefixCheckpoint {
 
 impl PrefixCheckpoint {
     pub fn from_json(bytes: &[u8]) -> Result<Self> {
-        ensure!(bytes.len() <= MAX_DESCRIPTOR_BYTES, "checkpoint exceeds byte limit");
+        ensure!(
+            bytes.len() <= MAX_DESCRIPTOR_BYTES,
+            "checkpoint exceeds byte limit"
+        );
         let checkpoint: Self = serde_json::from_slice(bytes)?;
         checkpoint.id()?;
         Ok(checkpoint)
@@ -82,7 +94,10 @@ impl PrefixCheckpoint {
 
     /// Canonical evidence identity, not proof that the observation is true.
     pub fn id(&self) -> Result<String> {
-        ensure!(self.schema == "rbq.transfer-prefix.v1", "unknown checkpoint profile");
+        ensure!(
+            self.schema == "rbq.transfer-prefix.v1",
+            "unknown checkpoint profile"
+        );
         let dummy = "0".repeat(32);
         ChunkRef::new(&dummy, &self.intent_id, 1)?;
         ChunkRef::new(&dummy, &self.prefix_sha256, 1)?;
@@ -136,16 +151,24 @@ impl<'a> Transfer<'a> {
     /// the transport adapter before calling this method.
     pub fn receive(&self, cas: &Cas<'_>, index: usize, bytes: &[u8]) -> Result<ChunkPut> {
         ensure!(cas.domain() == self.intent.domain, "wrong receiving domain");
-        let expected = self.recipe.chunks.get(index).ok_or_else(|| {
-            anyhow::anyhow!("fragment index outside recipe")
-        })?;
-        ensure!(bytes.len() as u64 == expected.size(), "fragment size mismatch");
+        let expected = self
+            .recipe
+            .chunks
+            .get(index)
+            .ok_or_else(|| anyhow::anyhow!("fragment index outside recipe"))?;
+        ensure!(
+            bytes.len() as u64 == expected.size(),
+            "fragment size mismatch"
+        );
         ensure!(
             format!("{:x}", Sha256::digest(bytes)) == expected.sha256(),
             "fragment digest mismatch"
         );
         let put = cas.put(bytes)?;
-        ensure!(put.reference == *expected, "published fragment identity mismatch");
+        ensure!(
+            put.reference == *expected,
+            "published fragment identity mismatch"
+        );
         Ok(put)
     }
 
@@ -157,8 +180,14 @@ impl<'a> Transfer<'a> {
         source: &dyn ChunkSource,
         prefix_chunks: usize,
     ) -> Result<PrefixCheckpoint> {
-        ensure!(source.domain() == self.intent.domain, "wrong checkpoint domain");
-        ensure!(prefix_chunks <= self.recipe.chunks.len(), "prefix exceeds recipe");
+        ensure!(
+            source.domain() == self.intent.domain,
+            "wrong checkpoint domain"
+        );
+        ensure!(
+            prefix_chunks <= self.recipe.chunks.len(),
+            "prefix exceeds recipe"
+        );
         let mut hash = Sha256::new();
         let mut bytes = 0_u64;
         for chunk in &self.recipe.chunks[..prefix_chunks] {
@@ -196,7 +225,10 @@ impl<'a> Transfer<'a> {
         expected: &PrefixCheckpoint,
     ) -> Result<()> {
         expected.id()?;
-        ensure!(expected.intent_id == self.intent.id()?, "checkpoint intent mismatch");
+        ensure!(
+            expected.intent_id == self.intent.id()?,
+            "checkpoint intent mismatch"
+        );
         let actual = self.checkpoint(source, usize::try_from(expected.prefix_chunks)?)?;
         ensure!(actual == *expected, "checkpoint evidence mismatch");
         Ok(())
