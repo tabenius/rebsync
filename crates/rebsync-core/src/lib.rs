@@ -4,6 +4,7 @@ pub mod agenda;
 #[cfg(feature = "peer-http")]
 pub mod artifacts;
 pub mod binaries;
+pub mod blob;
 pub mod cas;
 pub mod config;
 pub mod credentials;
