@@ -166,8 +166,9 @@ pub fn verify_oci_blob(
     max_bytes: u64,
 ) -> Result<()> {
     ensure!(size <= max_bytes, "OCI blob exceeds byte budget");
-    let raw = digest.strip_prefix("sha256:").ok_or_else(||
-        anyhow::anyhow!("expected OCI sha256 digest"))?;
+    let raw = digest
+        .strip_prefix("sha256:")
+        .ok_or_else(|| anyhow::anyhow!("expected OCI sha256 digest"))?;
     recipe.validate()?;
     ensure!(
         raw == recipe.sha256 && size == recipe.size,
