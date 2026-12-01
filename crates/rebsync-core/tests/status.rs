@@ -74,3 +74,31 @@ fn a_clone_in_step_with_its_upstream_reports_ahead_and_behind() -> anyhow::Resul
     );
     Ok(())
 }
+
+#[test]
+fn preservation_export_has_only_layer_accounting_and_does_not_create_state() -> anyhow::Result<()> {
+    let home = tempfile::tempdir()?;
+    let mut config = Config::defaults(home.path().to_path_buf());
+    config.storage.root = home.path().join("objects");
+    config.scan.roots = vec![home.path().join("private-repository")];
+    config.mneme.enabled = true;
+    std::fs::create_dir(&config.storage.root)?;
+    let storage = FsObjectStorage::open_read_only(&config.storage.root)?;
+    let value = status::collect_preservation(&config, &storage)?;
+    assert_eq!(value["schema"], "rbq.preservation-observation.v1");
+    assert_eq!(value.as_object().unwrap().len(), 3);
+    let layers = value["layers"].as_array().unwrap();
+    assert_eq!(layers.len(), rebsync_core::layer::LAYERS.len());
+    for row in layers {
+        assert_eq!(row.as_object().unwrap().len(), 4);
+        assert!(row["mirror_configured"].is_boolean());
+    }
+    let mneme = layers.iter().find(|row| row["layer"] == "mneme").unwrap();
+    assert_eq!(mneme["state"], "empty");
+    assert_eq!(mneme["stats"]["snapshots"], 0);
+    assert!(!value.to_string().contains("private-repository"));
+    assert!(!value.to_string().contains(home.path().to_str().unwrap()));
+    assert!(!home.path().join(".rebeqah").exists());
+    assert_eq!(std::fs::read_dir(&config.storage.root)?.count(), 0);
+    Ok(())
+}

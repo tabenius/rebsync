@@ -220,6 +220,50 @@ pub fn collect_layers(config: &Config, storage: &dyn ObjectStorage) -> Result<Va
     collect_with(config, storage, 0, false)
 }
 
+/// Minimal observation for a separately authorized dashboard. Never scan Git,
+/// read journals, contact a mirror, or expose a path, label or snapshot ID.
+/// Presence of chunks is accounting, not digest verification or recovery proof.
+pub fn collect_preservation(config: &Config, storage: &dyn ObjectStorage) -> Result<Value> {
+    let mut guards = Vec::new();
+    for name in layer::LAYERS {
+        if let Some(guard) = layer::read_lock(config, name)? {
+            guards.push(guard);
+        }
+    }
+    let mut layers = Vec::new();
+    for name in layer::LAYERS {
+        let stats = layer::stats(storage, name).ok();
+        let is_enabled = enabled(config, name)
+            || (*name == "hypomnema" && stats.as_ref().is_some_and(|s| s.snapshots > 0));
+        let state = match &stats {
+            None => "unavailable",
+            Some(_) if !is_enabled => "disabled",
+            Some(s) if s.missing_chunks > 0 => "incomplete",
+            Some(s) if s.snapshots == 0 => "empty",
+            Some(_) => "present",
+        };
+        layers.push(json!({
+            "layer": name,
+            "state": state,
+            "mirror_configured": mirror_configured(config, name),
+            "stats": stats.as_ref().map(|s| json!({
+                "snapshots": s.snapshots,
+                "logical_bytes": s.logical_bytes,
+                "stored_bytes": s.stored_bytes,
+                "missing_chunks": s.missing_chunks,
+                "missing_bytes": s.missing_bytes,
+                "orphan_bytes": s.orphan_bytes,
+            })),
+        }));
+    }
+    drop(guards);
+    Ok(json!({
+        "schema": "rbq.preservation-observation.v1",
+        "observed_at": Utc::now().to_rfc3339(),
+        "layers": layers,
+    }))
+}
+
 fn collect_with(
     config: &Config,
     storage: &dyn ObjectStorage,
