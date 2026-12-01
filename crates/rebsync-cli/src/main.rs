@@ -199,6 +199,9 @@ enum Action {
         /// Export only layer accounting, without paths, Git, journal or mirror access.
         #[arg(long, requires = "json", conflicts_with = "watch")]
         preservation_export: bool,
+        /// Atomically publish to an existing private rbq-preservation directory (Unix).
+        #[arg(long, requires = "preservation_export")]
+        preservation_dir: Option<PathBuf>,
     },
     /// Serve a read-only instructions and status page (HTTPS on localhost by
     /// default) and announce it via Avahi/mDNS and D-Bus where available.
@@ -2253,12 +2256,16 @@ fn status_action(
     json: bool,
     verbose: u8,
     preservation_export: bool,
+    preservation_dir: Option<PathBuf>,
 ) -> Result<i32> {
     use rebsync_core::{FsObjectStorage, status};
 
     if preservation_export {
         let storage = FsObjectStorage::open_read_only(&config.storage.root)?;
-        let value = status::collect_preservation(config, &storage)?;
+        let value = match preservation_dir {
+            Some(directory) => status::publish_preservation(config, &storage, &directory)?,
+            None => status::collect_preservation(config, &storage)?,
+        };
         println!("{}", serde_json::to_string_pretty(&value)?);
         let attention = value["layers"].as_array().is_some_and(|layers| {
             layers
@@ -2312,6 +2319,7 @@ fn status_action(
     _json: bool,
     _verbose: u8,
     _preservation_export: bool,
+    _preservation_dir: Option<PathBuf>,
 ) -> Result<i32> {
     bail!("rbq was built without the storage feature; rebuild with --features storage")
 }
@@ -2557,6 +2565,7 @@ fn entry() -> Result<i32> {
         Some(Action::Status {
             watch,
             preservation_export,
+            preservation_dir,
         }) => {
             return status_action(
                 &config.config,
@@ -2564,6 +2573,7 @@ fn entry() -> Result<i32> {
                 cli.json,
                 cli.verbose,
                 preservation_export,
+                preservation_dir,
             );
         }
         Some(Action::ResticServe(args)) => return restic_serve(&config.config, &args),

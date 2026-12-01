@@ -32,7 +32,7 @@
         "missing_bytes",
         "orphan_bytes"
       ],
-      "type": "non-negative integers"
+      "type": "non-negative integers at most 9007199254740991"
     }
   },
   "semantics": [

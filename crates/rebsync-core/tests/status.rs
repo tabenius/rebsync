@@ -102,3 +102,45 @@ fn preservation_export_has_only_layer_accounting_and_does_not_create_state() -> 
     assert_eq!(std::fs::read_dir(&config.storage.root)?.count(), 0);
     Ok(())
 }
+
+#[cfg(unix)]
+#[test]
+fn preservation_publication_is_private_and_refuses_unsafe_targets() -> anyhow::Result<()> {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    let home = tempfile::tempdir()?;
+    let mut config = Config::defaults(home.path().to_path_buf());
+    config.storage.root = home.path().join("objects");
+    std::fs::create_dir(&config.storage.root)?;
+    let storage = FsObjectStorage::open_read_only(&config.storage.root)?;
+    let directory = home.path().join("rbq-preservation");
+    assert!(status::publish_preservation(&config, &storage, &directory).is_err());
+    assert!(!directory.exists());
+    std::fs::create_dir(&directory)?;
+    std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o755))?;
+    assert!(status::publish_preservation(&config, &storage, &directory).is_err());
+    std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700))?;
+    let target = directory.join("preservation.json");
+    let outside = home.path().join("outside");
+    std::fs::write(&outside, b"private")?;
+    symlink(&outside, &target)?;
+    assert!(status::publish_preservation(&config, &storage, &directory).is_err());
+    assert_eq!(std::fs::read(&outside)?, b"private");
+    std::fs::remove_file(&target)?;
+    std::fs::write(&target, b"old report")?;
+    let report = status::publish_preservation(&config, &storage, &directory)?;
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&std::fs::read(&target)?)?,
+        report
+    );
+    assert_eq!(std::fs::metadata(&target)?.permissions().mode() & 0o077, 0);
+    assert_eq!(std::fs::read_dir(&directory)?.count(), 1);
+    let lock = std::fs::File::open(&directory)?;
+    lock.try_lock()?;
+    assert!(status::publish_preservation(&config, &storage, &directory).is_err());
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&std::fs::read(&target)?)?,
+        report
+    );
+    Ok(())
+}
