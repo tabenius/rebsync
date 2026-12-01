@@ -154,6 +154,29 @@ pub fn verify(source: &dyn ChunkSource, recipe: &BlobRecipe) -> Result<()> {
     reconstruct(source, recipe, std::io::sink())
 }
 
+/// Verify original OCI blob bytes using an explicitly selected domain recipe.
+/// The OCI descriptor digest names original bytes, NOT the recipe ID, a
+/// storage key, or an authorization. The caller must authorize the domain,
+/// recipe and format graph separately. No publication or restoration claim.
+pub fn verify_oci_blob(
+    source: &dyn ChunkSource,
+    recipe: &BlobRecipe,
+    digest: &str,
+    size: u64,
+    max_bytes: u64,
+) -> Result<()> {
+    ensure!(size <= max_bytes, "OCI blob exceeds byte budget");
+    let raw = digest
+        .strip_prefix("sha256:")
+        .ok_or_else(|| anyhow::anyhow!("expected OCI sha256 digest"))?;
+    recipe.validate()?;
+    ensure!(
+        raw == recipe.sha256 && size == recipe.size,
+        "OCI descriptor does not match original-byte recipe identity"
+    );
+    verify(source, recipe)
+}
+
 /// Reconstruct into a private temporary file and publish only verified bytes.
 /// Existing destinations are never replaced. The target directory must be
 /// trusted and already exist. Directory durability is not claimed.
@@ -304,6 +327,27 @@ mod tests {
         let empty = ingest(&cas, &b""[..], 4)?;
         verify(&cas, &empty)?;
         assert!(empty.chunks.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn oci_identity_is_independent_of_recipe_and_domain() -> Result<()> {
+        let storage = crate::storage::MemoryObjectStorage::new();
+        let cas = Cas::new(&storage, DOMAIN)?;
+        let data = b"hello world";
+        let a = ingest(&cas, &data[..], 5)?;
+        let b = ingest(&cas, &data[..], 4)?;
+        let digest = "sha256:b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9";
+        verify_oci_blob(&cas, &a, digest, 11, 11)?;
+        verify_oci_blob(&cas, &b, digest, 11, 11)?;
+        assert_ne!(a.recipe_id()?, b.recipe_id()?);
+        assert!(verify_oci_blob(&cas, &a, digest, 10, 11).is_err());
+        assert!(verify_oci_blob(&cas, &a, digest, 11, 10).is_err());
+        assert!(verify_oci_blob(&cas, &a, &format!("sha256:{}", a.recipe_id()?), 11, 11).is_err());
+        let other = Cas::new(&storage, "fedcba9876543210fedcba9876543210")?;
+        assert!(verify_oci_blob(&other, &a, digest, 11, 11).is_err());
+        storage.delete(&a.chunks[0].key()?)?;
+        assert!(verify_oci_blob(&cas, &a, digest, 11, 11).is_err());
         Ok(())
     }
 
