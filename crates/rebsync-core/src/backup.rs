@@ -13,8 +13,7 @@ pub enum EngineKind {
 
 pub fn validate_snapshot_prefix(id: &str) -> Result<()> {
     ensure!(
-        (8..=64).contains(&id.len())
-            && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')),
+        (8..=64).contains(&id.len()) && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')),
         "invalid snapshot identifier"
     );
     Ok(())
@@ -137,7 +136,10 @@ mod tests {
 
     #[test]
     fn exact_identity_and_no_fallback_after_observation_failure() -> Result<()> {
-        let mut engine = Fixture { mismatch: false, writes: 0 };
+        let mut engine = Fixture {
+            mismatch: false,
+            writes: 0,
+        };
         let observed = backup_observed(&mut engine, Path::new("."), "test")?;
         assert_eq!(observed.stage, "snapshot_readable");
         engine.mismatch = true;
