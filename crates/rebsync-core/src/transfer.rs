@@ -248,7 +248,7 @@ mod tests {
         let restored = root.path().join("restored");
         crate::blob::restore_new(&target_cas, &recipe, &restored)?;
         assert_eq!(std::fs::read(restored)?, b"hello world");
-        target.put(&recipe.chunks[0].key()?, b"wrong")?;
+        crate::ObjectStorage::put(&target, &recipe.chunks[0].key()?, b"wrong")?;
         assert!(resumed.verify_checkpoint(&target_cas, &prefix).is_err());
         Ok(())
     }
