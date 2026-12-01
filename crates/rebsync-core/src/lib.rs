@@ -5,6 +5,7 @@ pub mod agenda;
 pub mod artifacts;
 pub mod backup;
 pub mod binaries;
+pub mod blob;
 pub mod cas;
 pub mod config;
 pub mod credentials;
@@ -24,12 +25,14 @@ pub mod mneme;
 pub mod overlay;
 pub mod peer;
 pub mod phone;
+pub mod placement;
 #[cfg(feature = "peer-http")]
 mod private_http;
 #[cfg(feature = "peer-http")]
 pub use private_http::{Unauthorized, is_unauthorized};
 pub mod process;
 pub mod rbq_contract;
+pub mod receipt;
 pub mod recovery;
 #[cfg(feature = "peer-http")]
 pub mod repository;

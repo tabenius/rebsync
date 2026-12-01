@@ -115,6 +115,10 @@ impl<'a> Cas<'a> {
         })
     }
 
+    pub fn domain(&self) -> &str {
+        &self.domain
+    }
+
     fn key(&self, reference: &ChunkRef) -> Result<ObjectKey> {
         if reference.domain() != self.domain {
             return Err(StorageError::PermissionDenied(

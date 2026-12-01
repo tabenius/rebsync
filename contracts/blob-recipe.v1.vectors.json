@@ -1,0 +1,18 @@
+{
+  "input_utf8": "hello",
+  "recipe": {
+    "schema": "rbq.blob-recipe.v1",
+    "domain": "0123456789abcdef0123456789abcdef",
+    "sha256": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+    "size": 5,
+    "chunk_bytes": 5,
+    "chunks": [
+      {
+        "domain": "0123456789abcdef0123456789abcdef",
+        "sha256": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+        "size": 5
+      }
+    ]
+  },
+  "recipe_id": "a8e1ed896881f0ec8155249f1e0f397a0fd93a8f862cb9391a38ac84f95bf82f"
+}
