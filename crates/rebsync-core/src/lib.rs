@@ -3,6 +3,7 @@ pub use chrono;
 pub mod agenda;
 #[cfg(feature = "peer-http")]
 pub mod artifacts;
+pub mod backup;
 pub mod binaries;
 pub mod blob;
 pub mod cas;
@@ -32,6 +33,7 @@ pub use private_http::{Unauthorized, is_unauthorized};
 pub mod process;
 pub mod rbq_contract;
 pub mod receipt;
+pub mod recovery;
 #[cfg(feature = "peer-http")]
 pub mod repository;
 #[cfg(feature = "peer-http")]

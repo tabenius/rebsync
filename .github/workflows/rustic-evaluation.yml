@@ -1,0 +1,31 @@
+name: Native Rustic interoperability (experimental)
+on:
+  pull_request:
+    paths:
+      - 'evaluations/backup-engine/**'
+      - 'crates/rebsync-core/src/backup.rs'
+      - '.github/workflows/rustic-evaluation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  local-cross-restore:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install independent Restic implementation (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y restic
+      - name: Install independent Restic implementation (macOS)
+        if: runner.os == 'macOS'
+        run: brew install restic
+      - name: Install independent Restic implementation (Windows)
+        if: runner.os == 'Windows'
+        run: choco install restic -y
+      - run: cargo generate-lockfile --manifest-path evaluations/backup-engine/Cargo.toml
+      - run: cargo run --locked --manifest-path evaluations/backup-engine/Cargo.toml
