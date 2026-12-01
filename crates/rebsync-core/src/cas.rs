@@ -239,6 +239,99 @@ mod tests {
         assert!(serde_json::from_value::<ChunkRef>(raw).is_err());
     }
 
+    /// Simulates an absent HEAD followed by a competing writer winning the
+    /// atomic create. The CAS must verify the winner, not its own input.
+    struct RaceStore {
+        winning: std::sync::Mutex<Option<Vec<u8>>>,
+        corrupt: bool,
+    }
+
+    impl ObjectStorage for RaceStore {
+        fn capabilities(&self) -> crate::StorageCapabilities {
+            crate::StorageCapabilities {
+                atomic_create_if_absent: true,
+                owner_only_permissions: false,
+                durable_publication: false,
+                range_reads: true,
+                raw_prefix_listing: false,
+                max_key_bytes: 1024,
+            }
+        }
+
+        fn put(&self, _: &ObjectKey, _: &[u8]) -> Result<crate::ObjectMeta> {
+            panic!("CAS must not overwrite")
+        }
+
+        fn put_if_absent(&self, key: &ObjectKey, data: &[u8]) -> Result<PutOutcome> {
+            let mut winner = self.winning.lock().unwrap();
+            let bytes = if self.corrupt {
+                vec![0; data.len()]
+            } else {
+                data.to_vec()
+            };
+            *winner = Some(bytes);
+            Ok(PutOutcome::AlreadyExists(crate::ObjectMeta {
+                key: key.to_string(),
+                size: data.len() as u64,
+                last_modified: None,
+                etag: None,
+            }))
+        }
+
+        fn get(&self, _: &ObjectKey) -> Result<Vec<u8>> {
+            panic!("CAS must use bounded ranges")
+        }
+
+        fn get_range(&self, _: &ObjectKey, range: std::ops::Range<u64>) -> Result<Vec<u8>> {
+            assert!(range.end - range.start <= READ_BLOCK_BYTES);
+            let winner = self.winning.lock().unwrap();
+            let bytes = winner.as_ref().unwrap();
+            Ok(bytes[range.start as usize..range.end as usize].to_vec())
+        }
+
+        fn head(&self, key: &ObjectKey) -> Result<crate::ObjectMeta> {
+            let winner = self.winning.lock().unwrap();
+            let bytes = winner
+                .as_ref()
+                .ok_or_else(|| StorageError::NotFound(key.to_string()))?;
+            Ok(crate::ObjectMeta {
+                key: key.to_string(),
+                size: bytes.len() as u64,
+                last_modified: None,
+                etag: None,
+            })
+        }
+
+        fn list_prefix(&self, _: &str, _: usize) -> Result<Vec<crate::ObjectMeta>> {
+            panic!("CAS must not enumerate")
+        }
+
+        fn delete(&self, _: &ObjectKey) -> Result<()> {
+            panic!("CAS must not delete")
+        }
+    }
+
+    #[test]
+    fn concurrent_winner_is_verified_using_bounded_ranges() -> Result<()> {
+        let data = vec![42; READ_BLOCK_BYTES as usize + 17];
+        for corrupt in [false, true] {
+            let storage = RaceStore {
+                winning: std::sync::Mutex::new(None),
+                corrupt,
+            };
+            let cas = Cas::new(&storage, DOMAIN)?;
+            let result = cas.put(&data);
+            if corrupt {
+                assert!(matches!(result, Err(StorageError::Corrupt(_))));
+            } else {
+                let published = result?;
+                assert!(!published.created);
+                assert_eq!(cas.read_verified(&published.reference)?, data);
+            }
+        }
+        Ok(())
+    }
+
     #[cfg(feature = "storage-object-store")]
     #[test]
     fn reuse_is_domain_scoped_and_corrupt_bytes_are_never_reused() -> Result<()> {
