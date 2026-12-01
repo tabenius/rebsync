@@ -59,3 +59,16 @@ trusted local executable, not an arbitrary command supplied by a remote
 client. The protocol crate lives in the main Cargo workspace and is also
 shared with the native evaluation. Publication does not claim directory
 fsync or whole-file recovery for partial ranges.
+
+## Browser/WASM and local sockets
+
+The optional wasm feature exposes a WasmRangeVerifier with incremental
+frame acceptance and an independent range digest. The host supplies each
+bounded frame and calls finish only after clean EOF; the module returns
+verified bytes and never opens a socket or acquires repository credentials.
+The range is staged in memory (at most 16 MiB plus JS/WASM copying).
+The native implementation and the WASM module share the same Verifier.
+CI builds the actual cdylib and runs compiled bindings under Node; this
+is not a deployed browser endpoint. Native Unix socket pairs have a real
+round-trip test using the same frame protocol. Android may use the native
+library and host-managed channels instead of child executables.

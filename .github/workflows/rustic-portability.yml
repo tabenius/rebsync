@@ -18,7 +18,13 @@ jobs:
         with:
           targets: wasm32-unknown-unknown,wasm32-wasip1
       - run: cargo test --locked --manifest-path crates/rbq-stream-wire/Cargo.toml
-      - run: cargo check --locked --manifest-path crates/rbq-stream-wire/Cargo.toml --target wasm32-unknown-unknown
+      - run: cargo check --locked --manifest-path crates/rbq-stream-wire/Cargo.toml --target wasm32-unknown-unknown --features wasm
+      - run: cargo build --locked --manifest-path crates/rbq-stream-wire/Cargo.toml --target wasm32-unknown-unknown --features wasm
+      - name: Test actual WASM client in Node
+        run: |
+          cargo install wasm-bindgen-cli --version 0.2.130 --locked
+          wasm-bindgen --target nodejs --out-dir "$RUNNER_TEMP/rbq-wasm" target/wasm32-unknown-unknown/debug/rbq_stream_wire.wasm
+          node crates/rbq-stream-wire/tests/wasm-client.cjs "$RUNNER_TEMP/rbq-wasm/rbq_stream_wire.js"
       - run: cargo check --locked --manifest-path crates/rbq-stream-wire/Cargo.toml --target wasm32-wasip1
   android-native:
     runs-on: ubuntu-latest
