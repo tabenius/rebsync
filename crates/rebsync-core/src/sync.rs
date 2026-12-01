@@ -326,7 +326,11 @@ pub(crate) fn restic_backup(
 ) -> Result<String> {
     let observation =
         crate::backup::backup_observed(&mut ResticCli { config, journal }, source, tag)?;
-    journal.event("backup-observation", "snapshot-readable", serde_json::to_value(&observation)?)?;
+    journal.event(
+        "backup-observation",
+        "snapshot-readable",
+        serde_json::to_value(&observation)?,
+    )?;
     Ok(observation.snapshot_id)
 }
 
