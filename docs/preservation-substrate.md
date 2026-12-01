@@ -136,3 +136,21 @@ checks all chunk and whole-file digests; `blob::restore_new` stages in an
 existing trusted destination directory and never overwrites a target.
 It does not claim directory durability, independent recovery or remote
 verification. No v1 layer migration, remote endpoint or GC is enabled.
+
+## Immutable reconstruction catalog and alternate chunk sources
+
+Recipe objects are stored at
+`cas/v1/domains/<domain>/recipes/sha256/<first-two>/<recipe-id>.json`.
+The original bytes are reconstructed and verified before create-if-absent;
+the winning recipe is bounded-read, parsed and identity-checked. Reuse
+requires matching semantics, not byte-identical JSON formatting.
+Catalog presence alone is not proof that chunks are still present.
+The catalog has no roots, listing, mutation, retention or GC API.
+
+`ChunkSource` separates verified original-byte retrieval from reconstruction;
+the latter independently checks each returned length and digest and the
+whole-blob digest. A later placement resolver can supply chunks from immutable
+packs or encoded representations without changing the recipe. A new catalog
+publication currently requires a complete loose CAS; an alternative source
+cannot yet authorize publication. The CAS and catalog do not expose a network
+endpoint or change legacy v1 readers.
