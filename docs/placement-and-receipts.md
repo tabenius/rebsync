@@ -63,3 +63,25 @@ detect a truncated valid tail absent a separately retained checkpoint.
 Every wire contract must have bounded parsing, canonical identity vectors,
 independent tests and version negotiation. Unknown formats must remain
 preservable as opaque bytes. No automatic migration or shared-chunk deletion.
+
+## Raw pack publication profile
+
+The separate [raw-pack.v1 schema](../contracts/raw-pack.v1.schema.json)
+introduces a bounded raw writer: at most 64 MiB total and 4096 distinct
+chunks in a single domain. Pack bytes are exactly the ordered concatenation
+of original chunks, with no headers, compression or encryption. Each
+offset is the sum of preceding chunk lengths. The pack digest addresses
+the full physical bytes; the separate index identity includes boundaries
+and order. Index ID is SHA-256 of ASCII rbq.raw-pack.v1 + NUL, 32 ASCII
+domain hex, 64 ASCII pack digest hex, size u64 BE, count u64 BE, then for
+each ordered chunk 64 ASCII digest hex and size u64 BE. Index key:
+cas/v1/domains/<domain>/pack-index/sha256/<first-two>/<index-id>.json.
+
+The writer stages to a trusted temporary directory, validates each original
+chunk, conditionally creates the pack, checks full and per-chunk digests
+using exact ranges, then conditionally creates and verifies the index.
+The underlying put_if_absent_file adapter may buffer the bounded 64 MiB
+pack; mobile memory needs separate measurements. Failed publication can
+leave an unreferenced pack. All loose chunks are retained. The earlier
+raw-placement reader accepts larger existing packs, but this writer
+deliberately limits size. No compaction, GC, encryption or remote upload.
