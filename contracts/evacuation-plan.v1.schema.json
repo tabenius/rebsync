@@ -1,0 +1,219 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ragbaz:rbq:evacuation-plan:v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "destination",
+    "mode",
+    "steps",
+    "already_verified",
+    "planned_goals",
+    "deferred",
+    "estimated_bytes",
+    "estimated_ms",
+    "already_usable_goals",
+    "unfulfilled_goals"
+  ],
+  "properties": {
+    "schema": {
+      "const": "rbq.evacuation-plan.v1"
+    },
+    "destination": {
+      "type": "string",
+      "minLength": 32,
+      "maxLength": 32,
+      "pattern": "^[a-f0-9]{32}$"
+    },
+    "mode": {
+      "enum": [
+        "lifeboat",
+        "balanced",
+        "continuity"
+      ]
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "transfer_sha256",
+          "bytes",
+          "fragments",
+          "estimated_ms",
+          "cumulative_bytes",
+          "cumulative_ms",
+          "utility",
+          "for_goal",
+          "resume_offset",
+          "resume_session",
+          "completes_goals"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 32,
+            "maxLength": 32,
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "transfer_sha256": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "fragments": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "estimated_ms": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "cumulative_bytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "cumulative_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "utility": {
+            "enum": [
+              "standalone",
+              "progressive",
+              "dependency_only"
+            ]
+          },
+          "for_goal": {
+            "type": "string",
+            "minLength": 32,
+            "maxLength": 32,
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "resume_offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "resume_session": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 32,
+                "maxLength": 32,
+                "pattern": "^[a-f0-9]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "completes_goals": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 32,
+              "maxLength": 32,
+              "pattern": "^[a-f0-9]{32}$"
+            },
+            "maxItems": 512
+          }
+        }
+      },
+      "maxItems": 512
+    },
+    "already_verified": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 32,
+        "maxLength": 32,
+        "pattern": "^[a-f0-9]{32}$"
+      },
+      "maxItems": 512
+    },
+    "planned_goals": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 32,
+        "maxLength": 32,
+        "pattern": "^[a-f0-9]{32}$"
+      },
+      "maxItems": 512
+    },
+    "deferred": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 32,
+            "maxLength": 32,
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "reason": {
+            "enum": [
+              "unauthorized",
+              "protection",
+              "transport",
+              "dependency",
+              "budget",
+              "not_requested"
+            ]
+          }
+        }
+      },
+      "maxItems": 512
+    },
+    "estimated_bytes": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "estimated_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "already_usable_goals": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 32,
+        "maxLength": 32,
+        "pattern": "^[a-f0-9]{32}$"
+      },
+      "maxItems": 512
+    },
+    "unfulfilled_goals": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 32,
+        "maxLength": 32,
+        "pattern": "^[a-f0-9]{32}$"
+      },
+      "maxItems": 512
+    }
+  }
+}

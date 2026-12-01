@@ -13,6 +13,7 @@ pub mod credentials;
 pub mod dash_pairing;
 #[cfg(feature = "storage-object-store")]
 pub mod drive;
+pub mod evacuation;
 pub mod frog;
 pub mod gift;
 pub mod gitlayer;

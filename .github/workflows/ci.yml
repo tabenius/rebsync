@@ -34,6 +34,20 @@ jobs:
                            {"size": 0}, {"size": 67108865}, {"extra": True}):
               assert not validator.is_valid({**ref, **mutation}), mutation
           PY
+      - name: Validate evacuation contracts
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from jsonschema import Draft202012Validator
+          root = Path("contracts")
+          for name in ("evacuation-request", "evacuation-plan"):
+              schema = json.loads((root / (name + ".v1.schema.json")).read_text())
+              Draft202012Validator.check_schema(schema)
+          schema = json.loads((root / "evacuation-request.v1.schema.json").read_text())
+          fixture = json.loads((root / "evacuation-request.v1.example.json").read_text())
+          Draft202012Validator(schema).validate(fixture)
+          PY
       - run: python scripts/test_android_release.py
       - run: python scripts/test_android_signing.py
       - run: python scripts/test_sign_android_release.py
@@ -67,3 +81,4 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo check -p rebsync-core --no-default-features --features unit-core --locked
       - run: cargo test -p rebsync-core --no-default-features --lib cas::tests --locked
+      - run: cargo test -p rebsync-core --no-default-features --lib evacuation::tests --locked

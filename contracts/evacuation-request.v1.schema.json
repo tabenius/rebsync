@@ -1,0 +1,322 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ragbaz:rbq:evacuation-request:v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "destination",
+    "mode",
+    "available_bytes",
+    "available_ms",
+    "transport",
+    "units",
+    "authorized",
+    "verified",
+    "partial"
+  ],
+  "properties": {
+    "schema": {
+      "const": "rbq.evacuation-request.v1"
+    },
+    "destination": {
+      "type": "string",
+      "minLength": 32,
+      "maxLength": 32,
+      "pattern": "^[a-f0-9]{32}$"
+    },
+    "mode": {
+      "enum": [
+        "lifeboat",
+        "balanced",
+        "continuity"
+      ]
+    },
+    "available_bytes": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "available_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "transport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "bytes_per_second",
+        "max_fragment_bytes",
+        "fragment_overhead_ms",
+        "resumable_verified_fragments",
+        "protection"
+      ],
+      "properties": {
+        "bytes_per_second": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "max_fragment_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "fragment_overhead_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "resumable_verified_fragments": {
+          "type": "boolean"
+        },
+        "protection": {
+          "enum": [
+            "public_only",
+            "trusted_recipient",
+            "sealed_verified"
+          ]
+        }
+      }
+    },
+    "units": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "original_sha256",
+          "transfer_sha256",
+          "bytes",
+          "class",
+          "recoverability",
+          "fidelity",
+          "exact_required",
+          "utility",
+          "private",
+          "importance",
+          "urgency",
+          "rebuild_minutes",
+          "requires"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 32,
+            "maxLength": 32,
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "original_sha256": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "transfer_sha256": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "class": {
+            "enum": [
+              "contract",
+              "decision",
+              "original",
+              "evidence",
+              "source",
+              "build_recipe",
+              "derived",
+              "cache"
+            ]
+          },
+          "recoverability": {
+            "enum": [
+              "irreplaceable",
+              "difficult",
+              "reproducible",
+              "disposable"
+            ]
+          },
+          "fidelity": {
+            "enum": [
+              "exact",
+              "lossless",
+              "lossy",
+              "semantic_summary"
+            ]
+          },
+          "exact_required": {
+            "type": "boolean"
+          },
+          "utility": {
+            "enum": [
+              "standalone",
+              "progressive",
+              "dependency_only"
+            ]
+          },
+          "private": {
+            "type": "boolean"
+          },
+          "importance": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "urgency": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3
+          },
+          "rebuild_minutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "requires": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 32,
+              "maxLength": 32,
+              "pattern": "^[a-f0-9]{32}$"
+            },
+            "maxItems": 32,
+            "uniqueItems": true
+          }
+        }
+      },
+      "maxItems": 512
+    },
+    "authorized": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 32,
+        "maxLength": 32,
+        "pattern": "^[a-f0-9]{32}$"
+      },
+      "maxItems": 512,
+      "uniqueItems": true
+    },
+    "verified": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "transfer_sha256",
+          "receipt_sha256",
+          "destination",
+          "original_sha256",
+          "original_verified"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 32,
+            "maxLength": 32,
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "transfer_sha256": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "receipt_sha256": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "destination": {
+            "type": "string",
+            "minLength": 32,
+            "maxLength": 32,
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "original_sha256": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "original_verified": {
+            "type": "boolean"
+          }
+        }
+      },
+      "maxItems": 512
+    },
+    "partial": {
+      "type": "array",
+      "maxItems": 512,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "destination",
+          "session",
+          "transfer_sha256",
+          "prefix_bytes",
+          "prefix_sha256",
+          "receipt_sha256"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 32,
+            "maxLength": 32,
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "destination": {
+            "type": "string",
+            "minLength": 32,
+            "maxLength": 32,
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "session": {
+            "type": "string",
+            "minLength": 32,
+            "maxLength": 32,
+            "pattern": "^[a-f0-9]{32}$"
+          },
+          "transfer_sha256": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "prefix_bytes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "prefix_sha256": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "receipt_sha256": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      }
+    }
+  }
+}
