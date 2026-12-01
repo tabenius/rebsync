@@ -107,8 +107,26 @@ pub struct Transport {
 #[serde(deny_unknown_fields)]
 pub struct Verified {
     pub id: String,
+    pub destination: String,
+    pub original_sha256: String,
     pub transfer_sha256: String,
+    /// Lossless representations additionally require verified decoding.
+    pub original_verified: bool,
     /// Digest of external evidence, previously validated by the trusted caller.
+    pub receipt_sha256: String,
+}
+
+/// A verified contiguous prefix of the representation. Caller authenticates
+/// its session and receipt; the planner cannot inspect remote staged bytes.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Partial {
+    pub id: String,
+    pub destination: String,
+    pub session: String,
+    pub transfer_sha256: String,
+    pub prefix_bytes: u64,
+    pub prefix_sha256: String,
     pub receipt_sha256: String,
 }
 
@@ -127,6 +145,7 @@ pub struct Request {
     /// Exact destination-bound, verified delivery evidence. The planner only
     /// checks identity binding; the caller must authenticate receipts.
     pub verified: Vec<Verified>,
+    pub partial: Vec<Partial>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -144,7 +163,10 @@ pub enum DeferredReason {
 pub struct Step {
     pub id: String,
     pub transfer_sha256: String,
+    /// Remaining payload, not the size of the whole representation.
     pub bytes: u64,
+    pub resume_offset: u64,
+    pub resume_session: Option<String>,
     pub fragments: u64,
     pub estimated_ms: u64,
     pub cumulative_bytes: u64,
@@ -152,6 +174,8 @@ pub struct Step {
     pub utility: Utility,
     /// Requested goal whose complete remaining closure selected this step.
     pub for_goal: String,
+    /// Newly usable goals after this step, conditional on successful verification.
+    pub completes_goals: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -167,10 +191,12 @@ pub struct Plan {
     pub mode: Mode,
     pub steps: Vec<Step>,
     pub already_verified: Vec<String>,
+    pub already_usable_goals: Vec<String>,
     /// These goals would be usable if all preceding scheduled bytes and their
     /// required closure arrive and verify. No actual delivery is asserted.
     pub planned_goals: Vec<String>,
     pub deferred: Vec<Deferred>,
+    pub unfulfilled_goals: Vec<String>,
     pub estimated_bytes: u64,
     pub estimated_ms: u64,
 }
@@ -183,18 +209,19 @@ struct Cost {
 }
 
 impl Transport {
-    fn cost(&self, unit: &Unit) -> Option<Cost> {
-        if unit.bytes > self.max_fragment_bytes && !self.resumable_verified_fragments {
+    fn cost(&self, unit: &Unit, prefix: u64) -> Option<Cost> {
+        let bytes = unit.bytes.checked_sub(prefix)?;
+        if bytes > self.max_fragment_bytes && !self.resumable_verified_fragments {
             return None;
         }
-        let fragments = unit.bytes.div_ceil(self.max_fragment_bytes).max(1);
-        let ms = (u128::from(unit.bytes) * 1000).div_ceil(u128::from(self.bytes_per_second))
+        let fragments = bytes.div_ceil(self.max_fragment_bytes).max(1);
+        let ms = (u128::from(bytes) * 1000).div_ceil(u128::from(self.bytes_per_second))
             + u128::from(fragments) * u128::from(self.fragment_overhead_ms);
         if ms > u128::from(MAX_SAFE) {
             return None;
         }
         Some(Cost {
-            bytes: unit.bytes,
+            bytes,
             ms: (ms as u64).max(1),
             fragments,
         })
@@ -239,7 +266,7 @@ impl Request {
         ensure!(self.schema == "rbq.evacuation-request.v1", "unknown evacuation profile");
         ensure!(hex(&self.destination, 32), "invalid destination ID");
         ensure!(self.units.len() <= MAX_UNITS, "too many evacuation units");
-        ensure!(self.authorized.len() <= MAX_UNITS && self.verified.len() <= MAX_UNITS, "too many scope entries");
+        ensure!(self.authorized.len() <= MAX_UNITS && self.verified.len() <= MAX_UNITS && self.partial.len() <= MAX_UNITS, "too many scope entries");
         ensure!(self.available_bytes <= MAX_SAFE && self.available_ms <= MAX_SAFE, "budget exceeds wire range");
         let t = &self.transport;
         ensure!(
@@ -284,8 +311,35 @@ impl Request {
         for v in &self.verified {
             ensure!(authorized.contains(v.id.as_str()), "verified unit outside authorized scope");
             let unit = units[v.id.as_str()];
-            ensure!(hex(&v.receipt_sha256, 64) && v.transfer_sha256 == unit.transfer_sha256, "verified evidence identity mismatch");
+            ensure!(
+                v.destination == self.destination
+                    && hex(&v.receipt_sha256, 64)
+                    && v.original_sha256 == unit.original_sha256
+                    && v.transfer_sha256 == unit.transfer_sha256,
+                "verified evidence identity mismatch"
+            );
+            ensure!(
+                v.original_verified == matches!(unit.fidelity, Fidelity::Exact | Fidelity::Lossless),
+                "verified evidence fidelity mismatch"
+            );
             ensure!(delivered.insert(v.id.as_str()), "duplicate verified unit");
+        }
+        let mut partial = BTreeMap::new();
+        for p in &self.partial {
+            ensure!(authorized.contains(p.id.as_str()), "partial unit outside authorized scope");
+            let unit = units[p.id.as_str()];
+            ensure!(
+                p.destination == self.destination
+                    && p.transfer_sha256 == unit.transfer_sha256
+                    && hex(&p.session, 32)
+                    && hex(&p.prefix_sha256, 64)
+                    && hex(&p.receipt_sha256, 64)
+                    && p.prefix_bytes > 0
+                    && p.prefix_bytes < unit.bytes
+                    && !delivered.contains(p.id.as_str()),
+                "partial evidence identity or range mismatch"
+            );
+            ensure!(partial.insert(p.id.as_str(), p).is_none(), "duplicate partial unit");
         }
         // Physical byte receipt is not semantic completeness: a verified goal
         // still needs its required closure.
@@ -301,7 +355,12 @@ impl Request {
             } else if unit.private && t.protection == Protection::PublicOnly && !delivered.contains(id) {
                 blocked.insert(id, DeferredReason::Protection);
             } else if !delivered.contains(id) {
-                match t.cost(unit) {
+                let prefix = if t.resumable_verified_fragments {
+                    partial.get(id).map_or(0, |p| p.prefix_bytes)
+                } else {
+                    0
+                };
+                match t.cost(unit, prefix) {
                     Some(cost) => { costs.insert(id, cost); }
                     None => { blocked.insert(id, DeferredReason::Transport); }
                 }
@@ -318,6 +377,10 @@ impl Request {
             closures.insert(id, closure);
         }
         let goals: Vec<_> = ordered.iter().copied().filter(|id| units[id].utility != Utility::DependencyOnly).collect();
+        let already_usable: BTreeSet<&str> = goals.iter().copied()
+            .filter(|id| closures[id].iter().all(|dep| delivered.contains(dep)))
+            .collect();
+        let mut usable = already_usable.clone();
         // Recompute marginal closure cost after each choice. Pick a complete
         // feasible goal rather than spending the entire known window on a
         // dependency-only prefix that cannot become useful in that window.
@@ -360,20 +423,34 @@ impl Request {
                 let cost = costs[id];
                 total_bytes += cost.bytes;
                 total_ms += cost.ms;
+                let resume = partial.get(id).filter(|_| t.resumable_verified_fragments);
+                let mut completes_goals = Vec::new();
+                for &candidate in &goals {
+                    if !usable.contains(candidate)
+                        && closures[candidate].iter().all(|dep| selected.contains(dep))
+                    {
+                        usable.insert(candidate);
+                        completes_goals.push(candidate.into());
+                    }
+                }
                 steps.push(Step {
                     id: id.into(),
                     transfer_sha256: units[id].transfer_sha256.clone(),
                     bytes: cost.bytes,
+                    resume_offset: resume.map_or(0, |p| p.prefix_bytes),
+                    resume_session: resume.map(|p| p.session.clone()),
                     fragments: cost.fragments,
                     estimated_ms: cost.ms,
                     cumulative_bytes: total_bytes,
                     cumulative_ms: total_ms,
                     utility: units[id].utility,
                     for_goal: goal.into(),
+                    completes_goals,
                 });
             }
         }
-        let planned_goals = goals.iter().filter(|id| closures[*id].iter().all(|d| selected.contains(d))).map(|id| (*id).into()).collect();
+        let planned_goals = usable.difference(&already_usable).map(|id| (*id).into()).collect();
+        let unfulfilled_goals = goals.iter().filter(|id| !usable.contains(*id)).map(|id| (*id).into()).collect();
         let deferred = units.keys().filter(|id| !selected.contains(*id)).map(|&id| {
             let reason = blocked.get(id).copied().unwrap_or_else(|| {
                 if closures[id].iter().any(|dep| blocked.contains_key(dep)) {
@@ -392,8 +469,10 @@ impl Request {
             mode: self.mode,
             steps,
             already_verified: delivered.into_iter().map(str::to_owned).collect(),
+            already_usable_goals: already_usable.into_iter().map(str::to_owned).collect(),
             planned_goals,
             deferred,
+            unfulfilled_goals,
             estimated_bytes: total_bytes,
             estimated_ms: total_ms,
         })
@@ -427,13 +506,47 @@ mod tests {
         let first = &r.units[0];
         r.verified.push(Verified {
             id: first.id.clone(),
+            destination: r.destination.clone(),
+            original_sha256: first.original_sha256.clone(),
+            original_verified: true,
             transfer_sha256: first.transfer_sha256.clone(),
             receipt_sha256: "c".repeat(64),
         });
         let plan = r.plan()?;
         assert_eq!(plan.steps[0].id, "2".repeat(32));
         assert_eq!(plan.already_verified, vec!["1".repeat(32)]);
+        assert_eq!(plan.already_usable_goals, vec!["1".repeat(32)]);
+        r.verified[0].destination = "f".repeat(32);
+        assert!(r.plan().is_err());
+        r.verified[0].destination = r.destination.clone();
         r.verified[0].transfer_sha256 = "f".repeat(64);
+        assert!(r.plan().is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn resume_is_not_semantic_delivery_and_prefix_completions_are_explicit() -> Result<()> {
+        let mut r = fixture();
+        let first = &r.units[0];
+        r.partial.push(Partial {
+            id: first.id.clone(),
+            destination: r.destination.clone(),
+            session: "e".repeat(32),
+            transfer_sha256: first.transfer_sha256.clone(),
+            prefix_bytes: 900,
+            prefix_sha256: "d".repeat(64),
+            receipt_sha256: "c".repeat(64),
+        });
+        let plan = r.plan()?;
+        assert!(plan.already_usable_goals.is_empty());
+        assert_eq!(plan.steps[0].resume_offset, 900);
+        assert_eq!(plan.steps[0].bytes, 100);
+        assert_eq!(plan.steps[0].completes_goals, vec!["1".repeat(32)]);
+        assert_eq!(plan.steps[1].completes_goals, vec!["2".repeat(32)]);
+        assert_eq!(plan.steps[2].completes_goals, vec!["3".repeat(32)]);
+        r.transport.resumable_verified_fragments = false;
+        assert_eq!(r.plan()?.steps[0].resume_offset, 0);
+        r.partial[0].prefix_bytes = 1000;
         assert!(r.plan().is_err());
         Ok(())
     }

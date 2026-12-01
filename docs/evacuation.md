@@ -127,3 +127,24 @@ All steps are estimates. No transmission, deletion, or receipt signing.
 - Explicit authorization/activation, executor preflight, real verified
   progress, resumable transfer, independent restoration and witnessed
   checkpoints. No automatic GC or policy downgrade during emergency.
+
+## Interrupted delivery and prefix utility
+
+Verified delivery records explicitly bind destination, unit, original identity
+and transfer identity. Exact and lossless deliveries require the caller's
+original-byte verification assertion; lossy/semantic deliveries assert
+representation verification only. The caller must independently authenticate
+evidence and authorization. Partial records bind the same destination,
+unit and exact transfer identity, a session, verified contiguous prefix
+length/digest and receipt digest. A compatible resumable transport may
+credit only that prefix; other transports restart the unit. This is a
+planning input contract, not implementation of remote fragment verification,
+durable staging or restart-resume. Partial bytes never count as a usable
+goal. Non-contiguous partials are not yet modeled.
+
+Each step reports the newly usable goals conditional on verified completion.
+Already usable goals and forecast newly usable goals are separate; an
+unfulfilled goal may already have its own bytes at the destination but lack
+required dependencies. Compare completed prefixes of one schedule for
+different interruption horizons, or rerun with a changed budget and actual
+receipts. No survival probability is fabricated.

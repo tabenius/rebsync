@@ -12,7 +12,9 @@
     "planned_goals",
     "deferred",
     "estimated_bytes",
-    "estimated_ms"
+    "estimated_ms",
+    "already_usable_goals",
+    "unfulfilled_goals"
   ],
   "properties": {
     "schema": {
@@ -45,7 +47,10 @@
           "cumulative_bytes",
           "cumulative_ms",
           "utility",
-          "for_goal"
+          "for_goal",
+          "resume_offset",
+          "resume_session",
+          "completes_goals"
         ],
         "properties": {
           "id": {
@@ -97,6 +102,34 @@
             "minLength": 32,
             "maxLength": 32,
             "pattern": "^[a-f0-9]{32}$"
+          },
+          "resume_offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "resume_session": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 32,
+                "maxLength": 32,
+                "pattern": "^[a-f0-9]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "completes_goals": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 32,
+              "maxLength": 32,
+              "pattern": "^[a-f0-9]{32}$"
+            },
+            "maxItems": 512
           }
         }
       },
@@ -161,6 +194,26 @@
       "type": "integer",
       "minimum": 0,
       "maximum": 9007199254740991
+    },
+    "already_usable_goals": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 32,
+        "maxLength": 32,
+        "pattern": "^[a-f0-9]{32}$"
+      },
+      "maxItems": 512
+    },
+    "unfulfilled_goals": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 32,
+        "maxLength": 32,
+        "pattern": "^[a-f0-9]{32}$"
+      },
+      "maxItems": 512
     }
   }
 }
