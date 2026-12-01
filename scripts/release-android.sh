@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Rebeqah Android release, independent of any CI system.
 #
-# The same steps run on GitHub Actions, a self-hosted runner, a laptop or
-# Chromebook, or another CI (e.g. Cloudflare) later. CI files only call this.
+# The same steps can run on a self-hosted runner, laptop or Chromebook.
+# Signing and inventory validation share the current CI's Python helpers.
 #
 #   scripts/release-android.sh doctor          check everything, list every problem with its fix
 #   scripts/release-android.sh sdk-packages    print the sdkmanager package list (single source of truth)
@@ -38,6 +38,7 @@ MIN_FREE_GB=12
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 APP="$ROOT/apps/rebsync-app"
 APK_REL="src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk"
+SIGNED_APK="$APP/src-tauri/gen/android/app/build/outputs/apk/universal/release/rbq-final-release.apk"
 DIST=${RBQ_DIST:-dist}
 case "$DIST" in /*) ;; *) DIST="$ROOT/$DIST" ;; esac
 
@@ -49,9 +50,9 @@ problem() { # problem STEP "what is wrong" "how to fix it"
   if [ -n "${GITHUB_ACTIONS:-}" ]; then
     echo "::error title=release-android $1::$2 — fix: $3"
   fi
-  printf '  ✗ %s: %s\n      fix: %s\n' "$1" "$2" "$3" >&2
+  printf '  failed %s: %s\n      fix: %s\n' "$1" "$2" "$3" >&2
 }
-ok() { printf '  ✓ %s\n' "$*" >&2; }
+ok() { printf '  ok %s\n' "$*" >&2; }
 die() { # die STEP "what" "fix"
   problem "$@"
   exit 1
@@ -242,6 +243,11 @@ build() {
     || die build "tauri android build failed (see the Gradle/Cargo output above)" "rerun 'doctor'; if it passes, the error above is in the app build itself"
   [ -f "$APP/$APK_REL" ] || die build "build finished but $APK_REL is missing (unsigned?)" "the keystore was not applied: check RBQ_STORE_FILE/RBQ_KEYSTORE_PROPERTIES"
   ok "built $APK_REL"
+  python3 "$ROOT/scripts/sign_android_release.py" \
+    --apk "$APP/$APK_REL" --output "$SIGNED_APK" --keystore "$RBQ_STORE_FILE" \
+    --apksigner "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" \
+    --aapt "$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt" \
+    || die signing "final APK signing failed" "check the approved key and both password variables; move aside an existing rbq-final-release.apk before rebuilding"
   check_apk_signer
 }
 
@@ -249,13 +255,20 @@ build() {
 # compared with the pin. Catches "Gradle ignored the keystore" right after the
 # build instead of at collect.
 check_apk_signer() {
-  local sdk got want
+  local sdk
   sdk=$(sdk_root) || die sdk "no Android SDK found" "set ANDROID_HOME"
-  want=$(pinned_cert)
-  got=$("$sdk/build-tools/$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APP/$APK_REL" 2>/dev/null \
-    | python3 -c 'import re,sys; t=sys.stdin.read(); print(",".join(sorted(set(d.lower() for d in re.findall(r"^(?:Signer #[0-9]+|V[0-9.]+ Signer(?: #[0-9]+)?:) certificate SHA-256 digest: ([0-9a-fA-F]{64})$", t, re.M)))))')
-  [ -n "$got" ] || die sign-check "apksigner found no signer in $APK_REL" "the APK is unsigned: Gradle saw no keystore (RBQ_STORE_FILE/RBQ_KEYSTORE_PROPERTIES unset in the build environment?)"
-  [ "$got" = "$want" ] || die sign-check "APK is signed by $got, release pin is $want" "Gradle used another key: a gen/android/keystore.properties or RBQ_KEYSTORE_PROPERTIES file takes precedence over RBQ_STORE_FILE; remove it or point it at the release key"
+  python3 - "$ROOT" "$SIGNED_APK" "$sdk/build-tools/$BUILD_TOOLS" <<'PY' \
+    || die sign-check "final APK failed verification" "run build with the approved release keystore"
+import json, pathlib, sys
+root, apk, tools = map(pathlib.Path, sys.argv[1:])
+sys.path.insert(0, str(root / "scripts"))
+from prepare_android_release import apk_metadata, run
+expected = json.loads((root / "release/android-signing.json").read_text())
+version = json.loads((root / "apps/rebsync-app/src-tauri/tauri.conf.json").read_text())["version"]
+apk_metadata(run([str(tools / "aapt"), "dump", "badging", str(apk)]),
+             run([str(tools / "apksigner"), "verify", "--verbose", "--print-certs", str(apk)]),
+             expected, version)
+PY
   ok "APK signer matches the pinned release certificate"
 }
 
@@ -263,9 +276,9 @@ collect() {
   local sdk tag
   sdk=$(sdk_root) || die sdk "no Android SDK found" "set ANDROID_HOME"
   tag=$(release_tag)
-  [ -f "$APP/$APK_REL" ] || die collect "no release APK at $APK_REL" "run 'build' first"
+  [ -f "$SIGNED_APK" ] || die collect "no signed release APK at $SIGNED_APK" "run 'build' first"
   [ ! -e "$DIST" ] || die collect "$DIST already exists" "move it away; releases are never overwritten"
-  RELEASE_TAG="$tag" python3 "$ROOT/scripts/prepare_android_release.py" --apk "$APP/$APK_REL" --dist "$DIST" \
+  RELEASE_TAG="$tag" python3 "$ROOT/scripts/prepare_android_release.py" --apk "$SIGNED_APK" --dist "$DIST" \
     --apksigner "$sdk/build-tools/$BUILD_TOOLS/apksigner" --aapt "$sdk/build-tools/$BUILD_TOOLS/aapt" \
     ${RBQ_OPENPGP_SIGN:+--openpgp-sign} \
     || die collect "the APK failed release verification (message above)" "wrong certificate, version, debug build or missing ABI; fix the cause and rebuild"
