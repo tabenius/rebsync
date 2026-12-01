@@ -1,0 +1,136 @@
+{
+  "package": "ragbaz:preservation@0.1.0",
+  "interface": "stream-verification",
+  "world": "verifier-component",
+  "types": [
+    {
+      "name": "range-request",
+      "kind": "record",
+      "fields": [
+        [
+          "grant",
+          "id"
+        ],
+        [
+          "offset",
+          "u64"
+        ],
+        [
+          "length",
+          "u64"
+        ]
+      ]
+    },
+    {
+      "name": "range-report",
+      "kind": "record",
+      "fields": [
+        [
+          "grant",
+          "id"
+        ],
+        [
+          "offset",
+          "u64"
+        ],
+        [
+          "length",
+          "u64"
+        ],
+        [
+          "sha256",
+          "digest"
+        ]
+      ]
+    },
+    {
+      "name": "verification-error",
+      "kind": "enum",
+      "cases": [
+        "invalid-request",
+        "invalid-state",
+        "integrity-failed"
+      ]
+    },
+    {
+      "name": "frame",
+      "kind": "variant",
+      "cases": [
+        [
+          "begin",
+          "range-request"
+        ],
+        [
+          "data",
+          "bytes"
+        ],
+        [
+          "end",
+          "range-report"
+        ],
+        [
+          "failure",
+          null
+        ]
+      ]
+    }
+  ],
+  "resources": [
+    {
+      "name": "verifier",
+      "methods": [
+        {
+          "name": "accept",
+          "params": [
+            [
+              "item",
+              "frame"
+            ]
+          ],
+          "returns": "result<_, verification-error>",
+          "effect": "mutator",
+          "semantics": "Accept semantic data; failure poisons session. No fixed frame size."
+        },
+        {
+          "name": "progress",
+          "params": [],
+          "returns": "u64",
+          "effect": "accessor",
+          "semantics": "Count accepted original bytes."
+        },
+        {
+          "name": "finish",
+          "params": [],
+          "returns": "result<range-report, verification-error>",
+          "effect": "mutator",
+          "semantics": "Consume terminal state after host confirms clean end; not a durability receipt."
+        },
+        {
+          "name": "abort",
+          "params": [],
+          "returns": null,
+          "effect": "mutator",
+          "semantics": "Permanently abandon session."
+        }
+      ]
+    }
+  ],
+  "operations": [
+    {
+      "name": "start",
+      "params": [
+        [
+          "request",
+          "range-request"
+        ],
+        [
+          "expected-sha256",
+          "digest"
+        ]
+      ],
+      "returns": "result<verifier, verification-error>",
+      "effect": "constructor",
+      "semantics": "Require independently trusted expected digest. Host binds grant to authorized source."
+    }
+  ]
+}

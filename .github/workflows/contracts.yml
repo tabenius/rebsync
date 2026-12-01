@@ -1,0 +1,28 @@
+name: Contract generation and WIT component
+on:
+  pull_request:
+    paths:
+      - 'contracts/**'
+      - 'scripts/generate_contracts.py'
+      - 'crates/rbq-stream-wire/**'
+      - 'evaluations/wit-component/**'
+      - '.github/workflows/contracts.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  generated-and-component:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip2
+      - run: python3 scripts/generate_contracts.py --check
+      - run: cargo test --locked -p rbq-stream-wire
+      - run: cargo generate-lockfile --manifest-path evaluations/wit-component/Cargo.toml
+      - run: cargo build --locked --manifest-path evaluations/wit-component/Cargo.toml --target wasm32-wasip2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rbq-wit-component
+          path: evaluations/wit-component/target/wasm32-wasip2/debug/rbq_wit_component.wasm
