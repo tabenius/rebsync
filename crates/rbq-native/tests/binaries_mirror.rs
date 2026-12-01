@@ -3,7 +3,7 @@
 #![cfg(all(unix, feature = "storage-object-store"))]
 
 use anyhow::Result;
-use rebsync_core::{Config, FsObjectStorage, binaries, journal::Journal};
+use rbq_native::{Config, FsObjectStorage, binaries, journal::Journal};
 use std::{fs, os::unix::fs::PermissionsExt, path::Path};
 
 /// Records argv and whether RESTIC_REPOSITORY was set, keeps the "repository"

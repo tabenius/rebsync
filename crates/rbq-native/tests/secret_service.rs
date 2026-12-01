@@ -5,9 +5,9 @@
 //!     --features secret-service --test secret_service -- --ignored
 #![cfg(all(feature = "secret-service", target_os = "linux"))]
 
-use rebsync_core::credentials::files::{FileStore, Sealer};
-use rebsync_core::credentials::secret_service::{SEALER_ID, SecretServiceSealer};
-use rebsync_core::credentials::{
+use rbq_native::credentials::files::{FileStore, Sealer};
+use rbq_native::credentials::secret_service::{SEALER_ID, SecretServiceSealer};
+use rbq_native::credentials::{
     Audience, CredentialKind, CredentialStore, Descriptor, Scope, Secret, StoreError,
 };
 use std::sync::Arc;

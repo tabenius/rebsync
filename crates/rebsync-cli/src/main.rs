@@ -1,6 +1,6 @@
 use anyhow::{Result, bail};
 use clap::{Args, CommandFactory, Parser, Subcommand, error::ErrorKind};
-use rebsync_core::{ConfigOverrides, RunOptions, load_config};
+use rbq_native::{ConfigOverrides, RunOptions, load_config};
 use std::{
     io::{self, ErrorKind as IoErrorKind, Write},
     path::PathBuf,
@@ -334,7 +334,7 @@ enum PhoneAction {
 }
 
 fn phone_action(action: &PhoneAction, json: bool) -> Result<i32> {
-    use rebsync_core::phone;
+    use rbq_native::phone;
     match action {
         PhoneAction::Instructions {
             transport,
@@ -367,7 +367,7 @@ fn phone_action(action: &PhoneAction, json: bool) -> Result<i32> {
                 {
                     let token = token_file
                         .as_ref()
-                        .map(|path| rebsync_core::transport::read_token_file(path))
+                        .map(|path| rbq_native::transport::read_token_file(path))
                         .transpose()?;
                     match phone::probe_peer(connection, token.as_deref()) {
                         Ok(peer) => report.peer = Some(peer),
@@ -888,8 +888,8 @@ enum StorageAction {
 }
 
 #[cfg(feature = "storage")]
-fn storage_check(config: &rebsync_core::Config, json: bool) -> Result<i32> {
-    use rebsync_core::{FsObjectStorage, ObjectKey, ObjectStorage, PutOutcome, StorageError};
+fn storage_check(config: &rbq_native::Config, json: bool) -> Result<i32> {
+    use rbq_native::{FsObjectStorage, ObjectKey, ObjectStorage, PutOutcome, StorageError};
     use std::time::{SystemTime, UNIX_EPOCH};
 
     let storage = FsObjectStorage::open(&config.storage.root)?;
@@ -973,8 +973,8 @@ fn storage_check(config: &rebsync_core::Config, json: bool) -> Result<i32> {
 }
 
 #[cfg(feature = "storage")]
-fn mneme_action(config: &rebsync_core::Config, action: MnemeAction, json: bool) -> Result<i32> {
-    use rebsync_core::{FsObjectStorage, journal::Journal, mneme};
+fn mneme_action(config: &rbq_native::Config, action: MnemeAction, json: bool) -> Result<i32> {
+    use rbq_native::{FsObjectStorage, journal::Journal, mneme};
 
     let storage = FsObjectStorage::open(&config.storage.root)?;
     let value = match action {
@@ -1058,8 +1058,8 @@ fn mneme_action(config: &rebsync_core::Config, action: MnemeAction, json: bool) 
 }
 
 #[cfg(feature = "storage")]
-fn hypomnema_action(config: &rebsync_core::Config, action: HypomnemaAction) -> Result<i32> {
-    use rebsync_core::{FsObjectStorage, layer};
+fn hypomnema_action(config: &rbq_native::Config, action: HypomnemaAction) -> Result<i32> {
+    use rbq_native::{FsObjectStorage, layer};
     use std::{fs, process::Command};
     const NAME: &str = "evac.bundle.json.gz";
     let storage = FsObjectStorage::open(&config.storage.root)?;
@@ -1178,7 +1178,7 @@ fn hypomnema_push_dash(
     use anyhow::{Context, ensure};
     use base64::{Engine, engine::general_purpose::STANDARD};
     use flate2::read::GzDecoder;
-    use rebsync_core::dash_pairing::{self as pairing, ConnectorAction};
+    use rbq_native::dash_pairing::{self as pairing, ConnectorAction};
     use sha2::{Digest, Sha256};
     use std::{
         fs,
@@ -1287,18 +1287,14 @@ fn hypomnema_push_dash(
 }
 
 #[cfg(not(feature = "storage"))]
-fn hypomnema_action(_: &rebsync_core::Config, _: HypomnemaAction) -> Result<i32> {
+fn hypomnema_action(_: &rbq_native::Config, _: HypomnemaAction) -> Result<i32> {
     bail!("rbq was built without the storage feature")
 }
 
 #[cfg(feature = "storage")]
-fn binaries_action(
-    config: &rebsync_core::Config,
-    action: BinariesAction,
-    json: bool,
-) -> Result<i32> {
-    use rebsync_core::binaries::BinarySpec;
-    use rebsync_core::{FsObjectStorage, binaries, journal::Journal, layer as layers};
+fn binaries_action(config: &rbq_native::Config, action: BinariesAction, json: bool) -> Result<i32> {
+    use rbq_native::binaries::BinarySpec;
+    use rbq_native::{FsObjectStorage, binaries, journal::Journal, layer as layers};
     use serde_json::json;
 
     let storage = FsObjectStorage::open(&config.storage.root)?;
@@ -1407,7 +1403,7 @@ fn binaries_action(
 
 #[cfg(not(feature = "storage"))]
 fn binaries_action(
-    _config: &rebsync_core::Config,
+    _config: &rbq_native::Config,
     _action: BinariesAction,
     _json: bool,
 ) -> Result<i32> {
@@ -1415,8 +1411,8 @@ fn binaries_action(
 }
 
 #[cfg(feature = "storage")]
-fn prune_layer(config: &rebsync_core::Config, layer: &str, args: PruneArgs) -> Result<i32> {
-    use rebsync_core::{FsObjectStorage, journal::Journal, layer as layers};
+fn prune_layer(config: &rbq_native::Config, layer: &str, args: PruneArgs) -> Result<i32> {
+    use rbq_native::{FsObjectStorage, journal::Journal, layer as layers};
 
     let storage = FsObjectStorage::open(&config.storage.root)?;
     let _lock = layers::lock(config, layer)?;
@@ -1424,7 +1420,7 @@ fn prune_layer(config: &rebsync_core::Config, layer: &str, args: PruneArgs) -> R
         keep_last: args.keep_last,
         keep_days: args.keep_days,
         label: args.label,
-        grace: rebsync_core::chrono::Duration::minutes(i64::from(args.grace_minutes)),
+        grace: rbq_native::chrono::Duration::minutes(i64::from(args.grace_minutes)),
     };
     let report = layers::prune(&storage, layer, &retention, args.apply)?;
     if args.apply {
@@ -1441,12 +1437,12 @@ fn prune_layer(config: &rebsync_core::Config, layer: &str, args: PruneArgs) -> R
 
 #[cfg(feature = "storage")]
 fn layer_action(
-    config: &rebsync_core::Config,
+    config: &rbq_native::Config,
     layer: &str,
     action: LayerAction,
     json: bool,
 ) -> Result<i32> {
-    use rebsync_core::{FsObjectStorage, agenda, frog, journal::Journal, layer as layers};
+    use rbq_native::{FsObjectStorage, agenda, frog, journal::Journal, layer as layers};
 
     let storage = FsObjectStorage::open(&config.storage.root)?;
     let restic = if layer == "frog" {
@@ -1524,13 +1520,13 @@ fn layer_action(
 }
 
 #[cfg(not(feature = "storage"))]
-fn layer_action(_: &rebsync_core::Config, _: &str, _: LayerAction, _: bool) -> Result<i32> {
+fn layer_action(_: &rbq_native::Config, _: &str, _: LayerAction, _: bool) -> Result<i32> {
     bail!("rbq was built without the storage feature; rebuild with --features storage")
 }
 
 #[cfg(feature = "storage")]
-fn git_action(config: &rebsync_core::Config, action: GitAction, json: bool) -> Result<i32> {
-    use rebsync_core::{FsObjectStorage, gitlayer, journal::Journal, layer};
+fn git_action(config: &rbq_native::Config, action: GitAction, json: bool) -> Result<i32> {
+    use rbq_native::{FsObjectStorage, gitlayer, journal::Journal, layer};
     let storage = FsObjectStorage::open(&config.storage.root)?;
     let absolute = |p: PathBuf| -> Result<PathBuf> {
         Ok(if p.is_absolute() {
@@ -1593,15 +1589,15 @@ fn git_action(config: &rebsync_core::Config, action: GitAction, json: bool) -> R
 }
 
 #[cfg(not(feature = "storage"))]
-fn git_action(_: &rebsync_core::Config, _: GitAction, _: bool) -> Result<i32> {
+fn git_action(_: &rbq_native::Config, _: GitAction, _: bool) -> Result<i32> {
     bail!("rbq was built without the storage feature; rebuild with --features storage")
 }
 
 #[cfg(feature = "serve")]
-fn serve(config: &rebsync_core::Config, options: rebsync_core::serve::ServeOptions) -> Result<i32> {
-    use rebsync_core::FsObjectStorage;
+fn serve(config: &rbq_native::Config, options: rbq_native::serve::ServeOptions) -> Result<i32> {
+    use rbq_native::FsObjectStorage;
     let storage = FsObjectStorage::open(&config.storage.root)?;
-    let running = rebsync_core::serve::start(config, &options)?;
+    let running = rbq_native::serve::start(config, &options)?;
     eprintln!("rbq serving {}", running.url);
     if let Some(fingerprint) = &running.fingerprint {
         eprintln!("self-signed certificate SHA-256 {fingerprint}");
@@ -1619,8 +1615,8 @@ fn serve(config: &rebsync_core::Config, options: rebsync_core::serve::ServeOptio
 }
 
 #[cfg(feature = "serve")]
-fn restic_serve(config: &rebsync_core::Config, args: &ResticServeArgs) -> Result<i32> {
-    use rebsync_core::restic_rest::{self, Repository, ResticOptions};
+fn restic_serve(config: &rbq_native::Config, args: &ResticServeArgs) -> Result<i32> {
+    use rbq_native::restic_rest::{self, Repository, ResticOptions};
     use std::sync::Arc;
     let password = restic_rest::read_password_file(&args.password_file)?;
     let mut fingerprint = None;
@@ -1637,7 +1633,7 @@ fn restic_serve(config: &rebsync_core::Config, args: &ResticServeArgs) -> Result
             names.extend(args.tls_name.iter().cloned());
             let ip = args.listen.ip();
             if ip.is_unspecified() {
-                let host = rebsync_core::serve::hostname();
+                let host = rbq_native::serve::hostname();
                 names.push(format!("{host}.local"));
                 names.push(host);
             } else if !ip.is_loopback() {
@@ -1652,7 +1648,7 @@ fn restic_serve(config: &rebsync_core::Config, args: &ResticServeArgs) -> Result
         _ => None,
     };
     let root = args.storage.as_ref().unwrap_or(&config.storage.root);
-    let storage = Arc::new(rebsync_core::FsObjectStorage::open(root)?);
+    let storage = Arc::new(rbq_native::FsObjectStorage::open(root)?);
     let repository = Arc::new(Repository::new(
         storage,
         &args.user,
@@ -1711,19 +1707,19 @@ fn restic_serve(config: &rebsync_core::Config, args: &ResticServeArgs) -> Result
 }
 
 #[cfg(not(feature = "serve"))]
-fn restic_serve(_: &rebsync_core::Config, _: &ResticServeArgs) -> Result<i32> {
+fn restic_serve(_: &rbq_native::Config, _: &ResticServeArgs) -> Result<i32> {
     bail!("restic-serve requires the serve feature; rebuild with --features serve")
 }
 
 #[cfg(not(feature = "serve"))]
-fn serve(_: &rebsync_core::Config, _: ()) -> Result<i32> {
+fn serve(_: &rbq_native::Config, _: ()) -> Result<i32> {
     bail!("rbq was built without the serve feature; rebuild with --features serve")
 }
 
 /// Object prefixes for the named layers (every layer when none are named).
 #[cfg(feature = "peer")]
 fn layer_prefixes(layers: &[String]) -> Result<Vec<String>> {
-    use rebsync_core::{layer, peer};
+    use rbq_native::{layer, peer};
     if layers.is_empty() {
         return Ok(peer::default_prefixes());
     }
@@ -1743,8 +1739,8 @@ fn layer_prefixes(layers: &[String]) -> Result<Vec<String>> {
 }
 
 #[cfg(feature = "peer")]
-fn drive_action(config: &rebsync_core::Config, action: DriveAction, json: bool) -> Result<i32> {
-    use rebsync_core::{FsObjectStorage, drive, journal::Journal, peer};
+fn drive_action(config: &rbq_native::Config, action: DriveAction, json: bool) -> Result<i32> {
+    use rbq_native::{FsObjectStorage, drive, journal::Journal, peer};
     let (value, code, report) = match action {
         DriveAction::Enroll {
             path,
@@ -1799,14 +1795,14 @@ fn drive_action(config: &rebsync_core::Config, action: DriveAction, json: bool) 
 }
 
 #[cfg(not(feature = "peer"))]
-fn drive_action(_: &rebsync_core::Config, _: DriveAction, _: bool) -> Result<i32> {
+fn drive_action(_: &rbq_native::Config, _: DriveAction, _: bool) -> Result<i32> {
     bail!("rbq was built without the peer feature; rebuild with --features peer")
 }
 
 #[cfg(feature = "peer")]
-fn peer_action(config: &rebsync_core::Config, action: PeerAction, json: bool) -> Result<i32> {
+fn peer_action(config: &rbq_native::Config, action: PeerAction, json: bool) -> Result<i32> {
     use anyhow::Context as _;
-    use rebsync_core::{FsObjectStorage, journal::Journal, peer, transport};
+    use rbq_native::{FsObjectStorage, journal::Journal, peer, transport};
     use std::sync::{Arc, atomic::AtomicBool};
 
     let connection = |args: &PeerTargetArgs| -> Result<(String, Option<String>)> {
@@ -2039,9 +2035,9 @@ fn peer_action(config: &rebsync_core::Config, action: PeerAction, json: bool) ->
             let mut overlays: Vec<Overlay> = Vec::new();
             let mut reported = std::collections::HashSet::new();
             let mut refresh = |overlays: &mut Vec<Overlay>, announce: bool| {
-                let detected = rebsync_core::overlay::detect(false).addresses;
+                let detected = rbq_native::overlay::detect(false).addresses;
                 let bound: Vec<std::net::IpAddr> = overlays.iter().map(|(ip, ..)| *ip).collect();
-                let plan = rebsync_core::overlay::plan_listeners(
+                let plan = rbq_native::overlay::plan_listeners(
                     &detected,
                     &bound,
                     wildcard_v4,
@@ -2114,7 +2110,7 @@ fn peer_action(config: &rebsync_core::Config, action: PeerAction, json: bool) ->
                 .collect();
             // Offer each Tailscale/NetBird address of this host explicitly:
             // those are usually how a phone or a remote box reaches it.
-            let overlay = rebsync_core::overlay::detect(false);
+            let overlay = rbq_native::overlay::detect(false);
             let mut connect: Vec<serde_json::Value> = overlays
                 .iter()
                 .map(|(_, via, server)| {
@@ -2293,7 +2289,7 @@ fn peer_action(config: &rebsync_core::Config, action: PeerAction, json: bool) ->
                 "via": "this machine's address",
                 "connection": format!("rbq+quic://HOST:{port}?peer={pin}&pair={secret}"),
             })];
-            for address in rebsync_core::overlay::detect(false).addresses {
+            for address in rbq_native::overlay::detect(false).addresses {
                 let shown = match address.address {
                     std::net::IpAddr::V6(v6) => format!("[{v6}]"),
                     ip => ip.to_string(),
@@ -2342,7 +2338,7 @@ fn peer_action(config: &rebsync_core::Config, action: PeerAction, json: bool) ->
             )
         }
         PeerAction::Networks { no_probe } => {
-            let report = rebsync_core::overlay::detect(!no_probe);
+            let report = rbq_native::overlay::detect(!no_probe);
             let listen: Vec<String> = report
                 .addresses
                 .iter()
@@ -2371,18 +2367,18 @@ fn peer_action(config: &rebsync_core::Config, action: PeerAction, json: bool) ->
 }
 
 #[cfg(not(feature = "peer"))]
-fn peer_action(_: &rebsync_core::Config, _: PeerAction, _: bool) -> Result<i32> {
+fn peer_action(_: &rbq_native::Config, _: PeerAction, _: bool) -> Result<i32> {
     bail!("rbq was built without the peer feature; rebuild with --features peer")
 }
 
 #[cfg(not(feature = "storage"))]
-fn mneme_action(_config: &rebsync_core::Config, _action: MnemeAction, _json: bool) -> Result<i32> {
+fn mneme_action(_config: &rbq_native::Config, _action: MnemeAction, _json: bool) -> Result<i32> {
     bail!("rbq was built without the storage feature; rebuild with --features storage")
 }
 
 #[cfg(feature = "storage")]
-fn storage_fsck(config: &rebsync_core::Config, layers: Vec<String>) -> Result<i32> {
-    use rebsync_core::{FsObjectStorage, layer};
+fn storage_fsck(config: &rbq_native::Config, layers: Vec<String>) -> Result<i32> {
+    use rbq_native::{FsObjectStorage, layer};
     let storage = FsObjectStorage::open(&config.storage.root)?;
     let selected: Vec<&str> = if layers.is_empty() {
         layer::LAYERS
@@ -2399,12 +2395,12 @@ fn storage_fsck(config: &rebsync_core::Config, layers: Vec<String>) -> Result<i3
 }
 
 #[cfg(not(feature = "storage"))]
-fn storage_fsck(_: &rebsync_core::Config, _: Vec<String>) -> Result<i32> {
+fn storage_fsck(_: &rbq_native::Config, _: Vec<String>) -> Result<i32> {
     bail!("rbq was built without the storage feature; rebuild with --features storage")
 }
 
 #[cfg(not(feature = "storage"))]
-fn storage_check(_config: &rebsync_core::Config, _json: bool) -> Result<i32> {
+fn storage_check(_config: &rbq_native::Config, _json: bool) -> Result<i32> {
     bail!("rbq was built without the storage feature; rebuild with --features storage")
 }
 
@@ -2448,7 +2444,7 @@ fn install_completions(args: &InstallCompletionsArgs, json: bool) -> Result<i32>
 
 #[cfg(feature = "storage")]
 fn status_action(
-    config: &rebsync_core::Config,
+    config: &rbq_native::Config,
     watch: Option<f64>,
     json: bool,
     verbose: u8,
@@ -2456,7 +2452,7 @@ fn status_action(
     preservation_dir: Option<PathBuf>,
     operator_view: bool,
 ) -> Result<i32> {
-    use rebsync_core::{FsObjectStorage, status};
+    use rbq_native::{FsObjectStorage, status};
 
     if preservation_export {
         let storage = FsObjectStorage::open_read_only(&config.storage.root)?;
@@ -2521,7 +2517,7 @@ fn status_action(
 
 #[cfg(not(feature = "storage"))]
 fn status_action(
-    _config: &rebsync_core::Config,
+    _config: &rbq_native::Config,
     _watch: Option<f64>,
     _json: bool,
     _verbose: u8,
@@ -2540,25 +2536,25 @@ fn gift_action(action: &GiftAction) -> Result<i32> {
         path,
         recipient_key,
     } = action;
-    let limit = rebsync_core::gift::MAX_CANONICAL_BYTES as u64 * 2;
+    let limit = rbq_native::gift::MAX_CANONICAL_BYTES as u64 * 2;
     let reader: Box<dyn Read> = if path.as_os_str() == "-" {
         Box::new(io::stdin())
     } else {
         Box::new(std::fs::File::open(path)?)
     };
-    let bytes = rebsync_core::wire::read_bounded(reader, limit)?
+    let bytes = rbq_native::wire::read_bounded(reader, limit)?
         .ok_or_else(|| anyhow::anyhow!("gift file exceeds {limit} bytes"))?;
     let envelope: serde_json::Value = serde_json::from_slice(&bytes)?;
     let recipient = recipient_key
         .as_ref()
-        .map(|value| serde_json::json!({"format": rebsync_core::gift::KEY_FORMAT, "value": value}));
-    let now = rebsync_core::chrono::Utc::now().timestamp();
-    let outcome = rebsync_core::gift::verify(&envelope, now, recipient.as_ref());
+        .map(|value| serde_json::json!({"format": rbq_native::gift::KEY_FORMAT, "value": value}));
+    let now = rbq_native::chrono::Utc::now().timestamp();
+    let outcome = rbq_native::gift::verify(&envelope, now, recipient.as_ref());
     let value = match outcome {
         Ok(()) => serde_json::json!({
             "schema": "rbq.gift.verify.v1",
             "valid": true,
-            "format": rebsync_core::gift::FORMAT,
+            "format": rbq_native::gift::FORMAT,
             "id": envelope["id"],
             "sender_public_key": envelope["sender_public_key"],
             "expires_at": envelope["expires_at"],
@@ -2575,8 +2571,8 @@ fn gift_action(action: &GiftAction) -> Result<i32> {
 }
 
 #[cfg(all(unix, feature = "term"))]
-fn term_action(config: &rebsync_core::Config, action: TermAction, json: bool) -> Result<i32> {
-    use rebsync_core::term::{Identify, MeshIdentity, ServeOptions, Server};
+fn term_action(config: &rbq_native::Config, action: TermAction, json: bool) -> Result<i32> {
+    use rbq_native::term::{Identify, MeshIdentity, ServeOptions, Server};
     match action {
         TermAction::Serve {
             bind,
@@ -2624,7 +2620,7 @@ fn term_action(config: &rebsync_core::Config, action: TermAction, json: bool) ->
 }
 
 #[cfg(not(all(unix, feature = "term")))]
-fn term_action(_: &rebsync_core::Config, _: TermAction, _: bool) -> Result<i32> {
+fn term_action(_: &rbq_native::Config, _: TermAction, _: bool) -> Result<i32> {
     bail!("rbq was built without the term feature (Unix only); rebuild with --features term")
 }
 
@@ -2632,8 +2628,7 @@ fn main() {
     match entry() {
         Ok(code) => std::process::exit(code),
         Err(error) => {
-            if let Some(migration) =
-                error.downcast_ref::<rebsync_core::migration::MigrationBlocked>()
+            if let Some(migration) = error.downcast_ref::<rbq_native::migration::MigrationBlocked>()
             {
                 if ui::json_mode() {
                     println!(
@@ -2744,9 +2739,9 @@ fn entry() -> Result<i32> {
         }
         let mut bytes = Vec::new();
         std::fs::File::open(plan)?
-            .take(rebsync_core::evacuation::MAX_REQUEST_BYTES as u64 + 1)
+            .take(rbq_native::evacuation::MAX_REQUEST_BYTES as u64 + 1)
             .read_to_end(&mut bytes)?;
-        let request = rebsync_core::evacuation::Request::from_json(&bytes)?;
+        let request = rbq_native::evacuation::Request::from_json(&bytes)?;
         println!("{}", serde_json::to_string_pretty(&request.plan()?)?);
         return Ok(0);
     }
@@ -2811,7 +2806,7 @@ fn entry() -> Result<i32> {
             return Ok(0);
         }
         Some(Action::BackupInit { confirm: _ }) => {
-            rebsync_core::sync::initialize_backup(&config.config)?;
+            rbq_native::sync::initialize_backup(&config.config)?;
             println!("Encrypted backup repository initialized. Keep its recovery key separately.");
             return Ok(0);
         }
@@ -2874,7 +2869,7 @@ fn entry() -> Result<i32> {
             no_announce,
         }) => {
             #[cfg(feature = "serve")]
-            let options = rebsync_core::serve::ServeOptions {
+            let options = rbq_native::serve::ServeOptions {
                 bind,
                 port,
                 tls: !plain_http,
@@ -2888,7 +2883,7 @@ fn entry() -> Result<i32> {
         }
         None => {}
     }
-    let summary = rebsync_core::run(&config.config, RunOptions { apply: cli.apply })?;
+    let summary = rbq_native::run(&config.config, RunOptions { apply: cli.apply })?;
     if cli.json {
         println!("{}", serde_json::to_string_pretty(&summary)?);
     } else {

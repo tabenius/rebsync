@@ -1,6 +1,6 @@
 #![cfg(feature = "storage-object-store")]
 
-use rebsync_core::{Config, FsObjectStorage, status};
+use rbq_native::{Config, FsObjectStorage, status};
 
 #[test]
 fn status_read_does_not_create_private_state() -> anyhow::Result<()> {
@@ -88,7 +88,7 @@ fn preservation_export_has_only_layer_accounting_and_does_not_create_state() -> 
     assert_eq!(value["schema"], "rbq.preservation-observation.v1");
     assert_eq!(value.as_object().unwrap().len(), 3);
     let layers = value["layers"].as_array().unwrap();
-    assert_eq!(layers.len(), rebsync_core::layer::LAYERS.len());
+    assert_eq!(layers.len(), rbq_native::layer::LAYERS.len());
     for row in layers {
         assert_eq!(row.as_object().unwrap().len(), 4);
         assert!(row["mirror_configured"].is_boolean());

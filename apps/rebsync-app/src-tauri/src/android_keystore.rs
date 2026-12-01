@@ -6,8 +6,8 @@
 
 use jni::JNIEnv;
 use jni::objects::{JByteArray, JClass, JObject, JValue};
-use rebsync_core::credentials::StoreError;
-use rebsync_core::credentials::files::Sealer;
+use rbq_native::credentials::StoreError;
+use rbq_native::credentials::files::Sealer;
 
 pub const SEALER_ID: &str = "android-keystore.aes-256-gcm.v1";
 const CLASS: &str = "com.tabenius.rebeqah.KeystoreSealer";

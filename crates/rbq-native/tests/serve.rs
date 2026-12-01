@@ -1,7 +1,7 @@
 //! `rbq serve`: HTTPS status page and zeroconf announcement.
 #![cfg(all(unix, feature = "serve", feature = "storage-object-store"))]
 
-use rebsync_core::{Config, FsObjectStorage, serve};
+use rbq_native::{Config, FsObjectStorage, serve};
 use std::time::{Duration, Instant};
 
 #[test]
@@ -57,7 +57,7 @@ fn serves_page_and_status_without_secrets() {
     assert!(!status.to_string().contains("TOPSECRET"));
     assert_eq!(
         status["layers"].as_array().unwrap().len(),
-        rebsync_core::layer::LAYERS.len()
+        rbq_native::layer::LAYERS.len()
     );
     let html = serve::page(&status);
     assert!(!html.contains("TOPSECRET") && html.contains("rbq peer push"));

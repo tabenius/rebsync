@@ -2,7 +2,7 @@
 //! stand-in for Dash's pairing API on loopback. Dash's real Worker is
 //! exercised with the rbq CLI in RAGBAZ/ragbaz-dash (test/rbq-pairing-cli).
 use rebeqah_logic_tests::dash_link::DashLink;
-use rebsync_core::dash_pairing::{State, matching_code};
+use rbq_native::dash_pairing::{State, matching_code};
 use std::sync::{Arc, Mutex};
 
 #[derive(Default)]
@@ -22,7 +22,7 @@ const KEY: &str = "11111111-2222-4333-8444-555555555555";
 const REPO: &str = "99999999-8888-4777-8666-555555555555";
 
 fn sha(text: &str) -> String {
-    rebsync_core::wire::sha256_hex(text.as_bytes())
+    rbq_native::wire::sha256_hex(text.as_bytes())
 }
 
 /// A stand-in Dash: the pairing routes, plus the repository descriptor for
@@ -94,7 +94,7 @@ fn fake_dash() -> (String, Arc<Mutex<Fake>>) {
                     let after = query.get("after").cloned().unwrap_or_default();
                     let limit: usize = query.get("limit").and_then(|l| l.parse().ok()).unwrap_or(20);
                     let keys: Vec<(&String, &Vec<u8>)> = fake.objects.iter().filter(|(k, _)| k.starts_with(&prefix) && k.as_str() > after.as_str()).collect();
-                    let page: Vec<serde_json::Value> = keys.iter().take(limit).map(|(k, v)| serde_json::json!({"key": k, "sha256": rebsync_core::wire::sha256_hex(v), "size_bytes": v.len(), "created_at": 1})).collect();
+                    let page: Vec<serde_json::Value> = keys.iter().take(limit).map(|(k, v)| serde_json::json!({"key": k, "sha256": rbq_native::wire::sha256_hex(v), "size_bytes": v.len(), "created_at": 1})).collect();
                     let next = (keys.len() > limit).then(|| keys[limit - 1].0.clone());
                     (200, serde_json::json!({"objects": page, "next_after": next}))
                 }
@@ -103,7 +103,7 @@ fn fake_dash() -> (String, Arc<Mutex<Fake>>) {
                     match fake.objects.get(key) {
                         Some(bytes) => {
                             let response = tiny_http::Response::from_data(bytes.clone()).with_header(
-                                format!("x-content-sha256: {}", rebsync_core::wire::sha256_hex(bytes)).parse::<tiny_http::Header>().unwrap(),
+                                format!("x-content-sha256: {}", rbq_native::wire::sha256_hex(bytes)).parse::<tiny_http::Header>().unwrap(),
                             );
                             drop(fake);
                             let _ = request.respond(response);
@@ -119,7 +119,7 @@ fn fake_dash() -> (String, Arc<Mutex<Fake>>) {
                         (409, serde_json::json!({"error": "immutable_key_conflict"}))
                     } else {
                         fake.objects.entry(key.clone()).or_insert_with(|| raw.clone());
-                        (if created { 201 } else { 200 }, serde_json::json!({"key": key, "sha256": rebsync_core::wire::sha256_hex(&raw), "size_bytes": raw.len(), "created": created}))
+                        (if created { 201 } else { 200 }, serde_json::json!({"key": key, "sha256": rbq_native::wire::sha256_hex(&raw), "size_bytes": raw.len(), "created": created}))
                     }
                 }
                 _ => (404, serde_json::json!({"error": "not_found"})),
@@ -204,9 +204,9 @@ fn a_cancelled_pairing_ends_cleanly_and_a_bad_dash_is_refused() {
     }
 }
 
-fn publish(storage: &dyn rebsync_core::ObjectStorage, dir: &std::path::Path, layer: &str, name: &str, body: &[u8]) -> String {
+fn publish(storage: &dyn rbq_native::ObjectStorage, dir: &std::path::Path, layer: &str, name: &str, body: &[u8]) -> String {
     std::fs::write(dir.join(name), body).unwrap();
-    rebsync_core::layer::publish_files(storage, layer, "phone", 4096, dir, &[name.to_owned()], serde_json::json!({"note": "fixture"}), None)
+    rbq_native::layer::publish_files(storage, layer, "phone", 4096, dir, &[name.to_owned()], serde_json::json!({"note": "fixture"}), None)
         .unwrap()
         .id
 }
@@ -215,7 +215,7 @@ fn publish(storage: &dyn rebsync_core::ObjectStorage, dir: &std::path::Path, lay
 fn the_phone_sends_its_snapshots_to_dash_as_one_stable_source() {
     let (dash, fake) = fake_dash();
     let dir = tempfile::tempdir().unwrap();
-    let phone = rebsync_core::FsObjectStorage::open(dir.path().join("objects")).unwrap();
+    let phone = rbq_native::FsObjectStorage::open(dir.path().join("objects")).unwrap();
     let export = dir.path().join("export");
     std::fs::create_dir_all(&export).unwrap();
     publish(&phone, &export, "frog", "board.json", &vec![7_u8; 20_000]);
@@ -224,7 +224,7 @@ fn the_phone_sends_its_snapshots_to_dash_as_one_stable_source() {
     let begun = link.begin(&dash, "Rebeqah phone", false, 30).unwrap();
     fake.lock().unwrap().approved = true;
     let credential = link.poll(&begun.pairing_id).unwrap().credential.unwrap();
-    assert!(credential.scopes.contains(&rebsync_core::credentials::Scope::Append));
+    assert!(credential.scopes.contains(&rbq_native::credentials::Scope::Append));
 
     let report = link.send(KEY, &phone, "Rebeqah phone").unwrap();
     assert!(report.complete, "{report:?}");
@@ -250,7 +250,7 @@ fn the_phone_sends_its_snapshots_to_dash_as_one_stable_source() {
 fn a_read_only_credential_cannot_send() {
     let (dash, fake) = fake_dash();
     let dir = tempfile::tempdir().unwrap();
-    let phone = rebsync_core::FsObjectStorage::open(dir.path().join("objects")).unwrap();
+    let phone = rbq_native::FsObjectStorage::open(dir.path().join("objects")).unwrap();
     let link = DashLink::open(&dir.path().join("app"), None).unwrap();
     let begun = link.begin(&dash, "phone", true, 30).unwrap();
     fake.lock().unwrap().approved = true;

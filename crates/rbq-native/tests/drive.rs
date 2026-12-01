@@ -3,9 +3,9 @@
 //! a separate filesystem from the local object store, where available.
 #![cfg(all(unix, feature = "storage-object-store"))]
 
-use rebsync_core::drive::{self, MARKER, STORE_DIR};
-use rebsync_core::peer::{self, PeerApi};
-use rebsync_core::{Config, FsObjectStorage, journal::Journal, layer};
+use rbq_native::drive::{self, MARKER, STORE_DIR};
+use rbq_native::peer::{self, PeerApi};
+use rbq_native::{Config, FsObjectStorage, journal::Journal, layer};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 

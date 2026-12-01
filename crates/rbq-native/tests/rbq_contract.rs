@@ -1,6 +1,6 @@
 //! Keeps the client's constants and validators equal to the shared wire
 //! contract. Dash runs the same vectors against its server validators.
-use rebsync_core::rbq_contract::*;
+use rbq_native::rbq_contract::*;
 use serde_json::Value;
 
 fn contract() -> Value {
@@ -106,7 +106,7 @@ fn every_contract_error_status_has_a_specific_message() {
     for code in errors.keys() {
         let code: u16 = code.parse().expect("error keys are HTTP statuses");
         assert!(
-            rebsync_core::repository::status_message(code).is_some(),
+            rbq_native::repository::status_message(code).is_some(),
             "no client message for contract status {code}"
         );
     }

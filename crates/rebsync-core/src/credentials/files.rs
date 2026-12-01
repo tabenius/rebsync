@@ -236,7 +236,7 @@ impl FileStore {
 }
 
 /// Read an owner-only regular file without following symlinks, bounded.
-pub(crate) fn read_private(path: &Path) -> Result<Vec<u8>, StoreError> {
+pub fn read_private(path: &Path) -> Result<Vec<u8>, StoreError> {
     let mut options = fs::OpenOptions::new();
     options.read(true);
     #[cfg(unix)]
@@ -303,7 +303,7 @@ fn sync_dir(dir: &Path) {
 }
 
 /// Create `path` with `bytes`, owner-only, atomically and never replacing it.
-pub(crate) fn create_private(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
+pub fn create_private(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
     let dir = path.parent().ok_or(StoreError::Invalid)?;
     let temporary = write_temporary(dir, bytes)?;
     let linked = fs::hard_link(&temporary, path);

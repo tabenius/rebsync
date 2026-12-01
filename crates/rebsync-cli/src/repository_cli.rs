@@ -69,7 +69,7 @@ enum RepositoryAction {
         prefix: String,
         #[arg(long)]
         after: Option<String>,
-        #[arg(long, default_value_t = rebsync_core::rbq_contract::LIST_LIMIT_DEFAULT)]
+        #[arg(long, default_value_t = rbq_native::rbq_contract::LIST_LIMIT_DEFAULT)]
         limit: usize,
     },
     /// Download and hash-verify bytes into a NEW owner-only file; never overwrite.
@@ -92,11 +92,11 @@ enum RepositoryAction {
 pub fn run(args: &RepositoryArgs) -> Result<i32> {
     let result = run_command(args);
     if let (Err(error), Some(id), Some(dir)) = (&result, &args.credential, &args.credential_store)
-        && rebsync_core::is_unauthorized(error)
+        && rbq_native::is_unauthorized(error)
     {
-        use rebsync_core::credentials::CredentialStore;
+        use rbq_native::credentials::CredentialStore;
         // Disabling needs no key, so it works even while a keyring is locked.
-        let disabled = rebsync_core::dash_pairing::open_store(dir)
+        let disabled = rbq_native::dash_pairing::open_store(dir)
             .ok()
             .is_some_and(|store| store.disable(id).is_ok());
         anyhow::bail!(
@@ -113,8 +113,8 @@ pub fn run(args: &RepositoryArgs) -> Result<i32> {
 
 #[cfg(feature = "peer")]
 fn run_command(args: &RepositoryArgs) -> Result<i32> {
-    use rebsync_core::repository::{Repository, read_input, write_output};
-    use rebsync_core::{FsObjectStorage, repository_sync};
+    use rbq_native::repository::{Repository, read_input, write_output};
+    use rbq_native::{FsObjectStorage, repository_sync};
     let repository = match (
         &args.endpoint,
         &args.token_file,
@@ -186,8 +186,8 @@ fn run_command(args: &RepositoryArgs) -> Result<i32> {
 /// The scope a command needs from a paired credential. Dash enforces each
 /// request's own scope too; this refuses early, before the token is read.
 #[cfg(feature = "peer")]
-fn scope_for(action: &RepositoryAction) -> rebsync_core::credentials::Scope {
-    use rebsync_core::credentials::Scope;
+fn scope_for(action: &RepositoryAction) -> rbq_native::credentials::Scope {
+    use rbq_native::credentials::Scope;
     match action {
         RepositoryAction::Describe => Scope::Describe,
         RepositoryAction::Sources | RepositoryAction::List { .. } => Scope::List,
@@ -202,9 +202,9 @@ fn stored(
     dir: &std::path::Path,
     seal: crate::dash_cli::Seal,
     id: &str,
-    scope: rebsync_core::credentials::Scope,
-) -> Result<rebsync_core::repository::Repository> {
-    use rebsync_core::credentials::CredentialStore;
+    scope: rbq_native::credentials::Scope,
+) -> Result<rbq_native::repository::Repository> {
+    use rbq_native::credentials::CredentialStore;
     let store = crate::dash_cli::credential_store(dir, seal)?;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -240,7 +240,7 @@ fn stored(
     let secret = store
         .use_secret(id, &descriptor.audience, &scope, now)
         .map_err(|error| {
-            use rebsync_core::credentials::StoreError;
+            use rbq_native::credentials::StoreError;
             match error {
                 StoreError::Locked => anyhow::anyhow!(
                     "credential {id} is sealed with a key this run cannot use: unlock your keyring, \
@@ -256,13 +256,13 @@ fn stored(
         })?;
     let token = std::str::from_utf8(secret.expose())
         .map_err(|_| anyhow::anyhow!("credential {id} is unreadable"))?;
-    rebsync_core::repository::Repository::connect(&descriptor.audience.endpoint, token)
+    rbq_native::repository::Repository::connect(&descriptor.audience.endpoint, token)
 }
 
 #[cfg(feature = "peer")]
 fn selected_layers(layers: &[String]) -> Vec<String> {
     if layers.is_empty() {
-        rebsync_core::layer::LAYERS
+        rbq_native::layer::LAYERS
             .iter()
             .map(|name| (*name).into())
             .collect()

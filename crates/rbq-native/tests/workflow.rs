@@ -1,5 +1,5 @@
 use anyhow::{Context, Result};
-use rebsync_core::{Config, RunOptions, discover, run};
+use rbq_native::{Config, RunOptions, discover, run};
 use std::{fs, path::Path, process::Command};
 
 fn git(path: &Path, args: &[&str]) -> Result<String> {
@@ -272,7 +272,7 @@ fn encrypted_backup_can_restore_dirty_work_and_history() -> Result<()> {
     config.backup.password_file = Some(password.clone());
     config.git.fetch = false;
     config.git.push = false;
-    rebsync_core::sync::initialize_backup(&config)?;
+    rbq_native::sync::initialize_backup(&config)?;
     let summary = run(&config, RunOptions { apply: true })?;
     let outcome = &summary.repositories[0];
     let snapshot = outcome

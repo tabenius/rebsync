@@ -1,5 +1,5 @@
 use rebeqah_logic_tests::peer::{Clients, Peer, SharedStorage};
-use rebsync_core::{FsObjectStorage, ObjectStorage};
+use rbq_native::{FsObjectStorage, ObjectStorage};
 use sha2::{Digest, Sha256};
 use std::{
     io::{Read, Write},
@@ -14,7 +14,7 @@ use std::{
 static PIN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
 fn tls(port: u16, pin: &str) -> rustls::StreamOwned<rustls::ClientConnection, TcpStream> {
-    let config = rebsync_core::transport::quic::pinned_tls_client(pin).unwrap();
+    let config = rbq_native::transport::quic::pinned_tls_client(pin).unwrap();
     let connection = rustls::ClientConnection::new(
         Arc::new(config),
         "rebeqah".try_into().unwrap(),
@@ -69,7 +69,7 @@ fn peer_api_auth_create_if_absent_and_client_tracking() {
     let clients = Arc::new(Clients::default());
     let paused = Arc::new(AtomicBool::new(false));
     let token = "t0ken".to_string();
-    let identity = rebsync_core::transport::quic::Identity::generate().unwrap();
+    let identity = rbq_native::transport::quic::Identity::generate().unwrap();
     PIN.set(identity.peer_id().to_owned()).unwrap();
     let peer = Peer::start(
         0,
@@ -180,7 +180,7 @@ fn curl_pins_the_phone_key_with_the_shown_command() {
     let dir = tempfile::tempdir().unwrap();
     let store: Arc<dyn ObjectStorage> =
         Arc::new(FsObjectStorage::open(dir.path().join("objects")).unwrap());
-    let identity = rebsync_core::transport::quic::Identity::generate().unwrap();
+    let identity = rbq_native::transport::quic::Identity::generate().unwrap();
     let peer = Peer::start(
         0,
         "t0ken".into(),
@@ -200,7 +200,7 @@ fn curl_pins_the_phone_key_with_the_shown_command() {
     let right = curl(&rebeqah_logic_tests::quic_share::curl_pin(identity.peer_id()));
     assert!(right.status.success(), "{}", String::from_utf8_lossy(&right.stderr));
     assert!(String::from_utf8_lossy(&right.stdout).contains("rebeqah"));
-    let other = rebsync_core::transport::quic::Identity::generate().unwrap();
+    let other = rbq_native::transport::quic::Identity::generate().unwrap();
     let wrong = curl(&rebeqah_logic_tests::quic_share::curl_pin(other.peer_id()));
     assert!(!wrong.status.success(), "curl must refuse another key");
     peer.stop();

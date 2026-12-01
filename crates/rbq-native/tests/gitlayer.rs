@@ -2,7 +2,7 @@
 #![cfg(all(unix, feature = "storage-object-store"))]
 
 use anyhow::Result;
-use rebsync_core::{
+use rbq_native::{
     Config, FsObjectStorage, ObjectKey, ObjectStorage, RunOptions, gitlayer, journal::Journal,
     layer, run,
 };
@@ -218,7 +218,7 @@ fn apply_run_publishes_git_layer() -> Result<()> {
 
 #[test]
 fn incremental_chains_are_small_complete_and_survive_prune() -> Result<()> {
-    use rebsync_core::{chrono::Duration as Span, layer::Retention};
+    use rbq_native::{chrono::Duration as Span, layer::Retention};
     let t = tempfile::tempdir()?;
     let repo = t.path().join("src/project");
     fs::create_dir_all(&repo)?;

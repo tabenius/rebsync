@@ -2,7 +2,7 @@
 #![cfg(all(unix, feature = "storage-object-store"))]
 
 use anyhow::Result;
-use rebsync_core::{
+use rbq_native::{
     Config, FsObjectStorage, ObjectStorage, RunOptions, journal::Journal, mneme, run,
 };
 use std::{fs, os::unix::fs::PermissionsExt, path::Path};
@@ -135,7 +135,7 @@ fn apply_run_reports_honest_layer_status() -> Result<()> {
 
 #[test]
 fn prune_understands_mneme_manifests_and_shared_chunks() -> Result<()> {
-    use rebsync_core::{chrono::Duration as Span, layer};
+    use rbq_native::{chrono::Duration as Span, layer};
     let t = tempfile::tempdir()?;
     let config = setup(t.path())?;
     let storage = FsObjectStorage::open(&config.storage.root)?;
@@ -160,7 +160,7 @@ fn prune_understands_mneme_manifests_and_shared_chunks() -> Result<()> {
 
 #[test]
 fn fsck_reads_mneme_manifests() -> Result<()> {
-    use rebsync_core::layer;
+    use rbq_native::layer;
     let t = tempfile::tempdir()?;
     let config = setup(t.path())?;
     let storage = FsObjectStorage::open(&config.storage.root)?;
@@ -265,7 +265,7 @@ fn chunk_path(config: &Config, digest: &str) -> std::path::PathBuf {
 
 #[test]
 fn sidecar_is_chunked_owner_nested_verified_and_restored() -> Result<()> {
-    use rebsync_core::ObjectKey;
+    use rbq_native::ObjectKey;
     let t = tempfile::tempdir()?;
     let config = setup_sidecar(t.path())?;
     let storage = FsObjectStorage::open(&config.storage.root)?;
@@ -356,7 +356,7 @@ fn unavailable_and_legacy_sidecars_keep_the_v1_manifest() -> Result<()> {
 
 #[test]
 fn tampered_or_missing_sidecar_chunks_are_refused() -> Result<()> {
-    use rebsync_core::layer;
+    use rbq_native::layer;
     let t = tempfile::tempdir()?;
     let config = setup_sidecar(t.path())?;
     let storage = FsObjectStorage::open(&config.storage.root)?;
@@ -399,7 +399,7 @@ fn tampered_or_missing_sidecar_chunks_are_refused() -> Result<()> {
 
 #[test]
 fn forged_sidecar_owner_metadata_is_refused() -> Result<()> {
-    use rebsync_core::ObjectKey;
+    use rbq_native::ObjectKey;
     use serde_json::{Value, json};
     let t = tempfile::tempdir()?;
     let config = setup_sidecar(t.path())?;
@@ -441,7 +441,7 @@ fn forged_sidecar_owner_metadata_is_refused() -> Result<()> {
 
 #[test]
 fn prune_and_fsck_retain_owner_nested_sidecar_chunks() -> Result<()> {
-    use rebsync_core::{chrono::Duration as Span, layer};
+    use rbq_native::{chrono::Duration as Span, layer};
     let t = tempfile::tempdir()?;
     let config = setup_sidecar(t.path())?;
     let storage = FsObjectStorage::open(&config.storage.root)?;
@@ -475,7 +475,7 @@ fn prune_and_fsck_retain_owner_nested_sidecar_chunks() -> Result<()> {
     for digest in &shared_digests {
         assert!(
             storage
-                .head(&rebsync_core::ObjectKey::parse(&format!(
+                .head(&rbq_native::ObjectKey::parse(&format!(
                     "mneme/v1/chunks/sha256/{}/{digest}",
                     &digest[..2]
                 ))?)
@@ -493,7 +493,7 @@ fn prune_and_fsck_retain_owner_nested_sidecar_chunks() -> Result<()> {
 
 #[test]
 fn sidecar_migration_refusal_is_not_treated_as_unavailable() -> Result<()> {
-    use rebsync_core::migration::MigrationBlocked;
+    use rbq_native::migration::MigrationBlocked;
     let t = tempfile::tempdir()?;
     let config = setup_sidecar(t.path())?;
     fs::write(t.path().join("block-sidecar"), b"")?;

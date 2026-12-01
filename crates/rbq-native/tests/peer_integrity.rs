@@ -1,7 +1,7 @@
 //! Synthetic three-store recovery, not phone hardware or remote cloud testing.
 #![cfg(feature = "storage-object-store")]
 use anyhow::Result;
-use rebsync_core::{
+use rbq_native::{
     Config, FsObjectStorage, ObjectKey, ObjectStorage, PutOutcome,
     journal::Journal,
     layer, mneme,

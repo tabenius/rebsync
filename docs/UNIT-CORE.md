@@ -1,7 +1,8 @@
 # Optional unit-core dependency
 
-`rebsync-core/unit-core` reexports portable control-plane and durable inbox
-types. It does not enable discovery, enrollment, command execution or storage
+`rebsync-core/unit-core` reexports the portable control-plane types; it builds
+for wasm. `rbq-native/unit-core` adds the native SQLite inbox and OS machine
+identity (`Inbox`, `InboxError`, `InboxChange`, `OsMachineId`). It does not enable discovery, enrollment, command execution or storage
 migration. The feature remains disabled by default.
 
 The canonical source is `https://github.com/tabenius/ragbaz-unit-core.git`,
@@ -24,6 +25,7 @@ cargo metadata --locked --format-version 1 > /dev/null
 cargo fmt --all --check
 cargo test --workspace --locked
 cargo test -p rebsync-core --features unit-core --locked
+cargo test -p rbq-native --features unit-core --locked
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 ```
 

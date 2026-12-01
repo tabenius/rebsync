@@ -6,6 +6,21 @@ Preserve work, safely exchange Git branches, and report what remains at risk.
 dry-run. Execution requires `--apply`. Read the [Tufte plan](docs/plan.html) for the
 broader design; this README describes what is actually implemented.
 
+## Crates: portable core, native host
+
+| crate | runs on | holds |
+|---|---|---|
+| `rebsync-core` | wasm32-wasip2 (wasmtime), wasm32-unknown-unknown (edge, browser), native | content addressing, placement, receipts, blobs, packs, transfer planning, evacuation, gift verification, the `ObjectStorage` trait with an in-memory store, credential model, repository discovery rules |
+| `rbq-native` | Linux, Android, macOS, Windows | everything that runs a process, opens a socket or needs a native-only crate: Git and restic layers, sync, peers and QUIC, `serve`, `term`, Dash pairing, keyrings, the filesystem object store, Frog/Mneme/agenda adapters |
+| `rebsync-cli` | native | `rbq` and `rebsync` |
+| `rbq-stream-wire` | wasm and native | bounded stream framing |
+
+Dependencies point inward: `rbq-native` depends on `rebsync-core` and
+re-exports it, so native consumers use `rbq_native::…` for both. Core never
+depends on `rbq-native`. CI checks core against both wasm targets. The
+fleet-wide convention is in the design system's `ragbaz-component-model`
+skill.
+
 ## Install
 
 Requires Rust/Cargo, Git, and GNU tar. Encrypted backup additionally requires
@@ -256,7 +271,7 @@ The wire contract (limits, key grammar, token and endpoint formats, headers,
 response fields and conformance vectors) is
 [`contracts/rbq-repository.v1.json`](contracts/rbq-repository.v1.json). This
 repository owns it; Dash vendors a pinned copy and tests its server against the
-same vectors (`crates/rebsync-core/tests/rbq_contract.rs` here).
+same vectors (`crates/rbq-native/tests/rbq_contract.rs` here).
 
 ### Local object store
 
@@ -265,8 +280,8 @@ a narrow `ObjectStorage` trait. This is the **client-side** contract for future
 S3/R2 adapters, not an S3 server, not a restic REST server, and not a change to how
 restic stores or encrypts existing snapshots.
 
-The adapter is feature-gated. `rebsync-core` keeps `storage-object-store` off by
-default; the CLI enables it through its default `storage` feature. Build the CLI
+The filesystem adapter is feature-gated. `rbq-native` keeps
+`storage-object-store` off by default; the CLI enables it through its default `storage` feature. Build the CLI
 with `--no-default-features` to omit it. Restic-based backup and Git exchange do
 not use this layer.
 
@@ -1073,8 +1088,8 @@ rbq peer selftest
 ## Android compile check
 
 `apps/rebsync-app` is a small Tauri 2 shell that exercises the shared storage
-boundary on Android. It is excluded from the root Cargo workspace, so the two
-production crates remain `rebsync-core` and `rebsync-cli`. The app has no mobile
+boundary on Android. It is excluded from the root Cargo workspace, so the
+production crates remain `rebsync-core`, `rbq-native` and `rebsync-cli`. The app has no mobile
 background sync, peer discovery or filesystem permissions yet; it is a build and
 link check, not a phone transport.
 

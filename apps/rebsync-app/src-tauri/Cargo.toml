@@ -23,7 +23,7 @@ ndk-context = "0.1"
 tauri-build = { version = "2.7.4", features = [] }
 
 [dependencies]
-rebsync-core = { path = "../../../crates/rebsync-core", default-features = false, features = ["storage-object-store", "peer-quic", "peer-http"] }
+rbq-native = { path = "../../../crates/rbq-native", features = ["storage-object-store", "peer-quic", "peer-http"] }
 anyhow = "1"
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }

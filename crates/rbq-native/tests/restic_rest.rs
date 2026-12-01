@@ -1,8 +1,8 @@
 #![cfg(all(feature = "serve", feature = "storage-object-store"))]
 //! restic REST server: protocol and policy tests through the handler, then a
 //! real `restic` (skipped when not installed) over HTTP and TLS.
-use rebsync_core::restic_rest::{self, Reply, Repository, Request, ResticOptions};
-use rebsync_core::storage::{FsObjectStorage, ObjectStorage};
+use rbq_native::restic_rest::{self, Reply, Repository, Request, ResticOptions};
+use rbq_native::storage::{FsObjectStorage, ObjectStorage};
 use std::process::Command;
 use std::sync::Arc;
 
@@ -10,7 +10,7 @@ const USER: &str = "backup";
 const PASSWORD: &str = "correct-horse-battery-staple";
 
 fn sha(bytes: &[u8]) -> String {
-    rebsync_core::wire::sha256_hex(bytes)
+    rbq_native::wire::sha256_hex(bytes)
 }
 
 fn basic(user: &str, password: &str) -> String {
@@ -179,7 +179,7 @@ fn uploads_are_verified_immutable_and_idempotent() {
     assert!(
         f.storage
             .head(
-                &rebsync_core::storage::ObjectKey::parse(&format!("restic/data/{}/{id}", &id[..2]))
+                &rbq_native::storage::ObjectKey::parse(&format!("restic/data/{}/{id}", &id[..2]))
                     .unwrap()
             )
             .is_ok()
@@ -595,8 +595,7 @@ fn real_restic_over_tls_with_a_pinned_certificate() {
     }
     let dir = tempfile::tempdir().unwrap();
     let (cert, key, _fingerprint) =
-        rebsync_core::serve::certificate(&dir.path().join("tls"), vec!["localhost".into()])
-            .unwrap();
+        rbq_native::serve::certificate(&dir.path().join("tls"), vec!["localhost".into()]).unwrap();
     let cacert = dir.path().join("ca.pem");
     std::fs::write(&cacert, &cert).unwrap();
     exercise_real_restic(
@@ -632,7 +631,7 @@ fn rbq_backs_up_dirty_work_to_a_peer_over_pinned_tls_and_it_restores_off_machine
     }
     let peer_dir = tempfile::tempdir().unwrap();
     let (cert, key, _) =
-        rebsync_core::serve::certificate(&peer_dir.path().join("tls"), vec!["localhost".into()])
+        rbq_native::serve::certificate(&peer_dir.path().join("tls"), vec!["localhost".into()])
             .unwrap();
     let f = Fixture::new();
     let server = Arc::new(
@@ -671,7 +670,7 @@ fn rbq_backs_up_dirty_work_to_a_peer_over_pinned_tls_and_it_restores_off_machine
     let cacert = secrets.join("peer.pem");
     std::fs::write(&cacert, &cert).unwrap();
 
-    let mut config = rebsync_core::Config::defaults(home.clone());
+    let mut config = rbq_native::Config::defaults(home.clone());
     config.backup.repository = Some(format!("rest:https://{USER}@localhost:{}/", server.port));
     config.backup.rest_password_file = Some(secrets.join("http"));
     config.backup.password_file = Some(secrets.join("restic"));
@@ -679,8 +678,8 @@ fn rbq_backs_up_dirty_work_to_a_peer_over_pinned_tls_and_it_restores_off_machine
     config.git.fetch = false;
     config.git.push = false;
 
-    rebsync_core::sync::initialize_backup(&config).unwrap();
-    let summary = rebsync_core::run(&config, rebsync_core::RunOptions { apply: true }).unwrap();
+    rbq_native::sync::initialize_backup(&config).unwrap();
+    let summary = rbq_native::run(&config, rbq_native::RunOptions { apply: true }).unwrap();
     let outcome = &summary.repositories[0];
     let snapshot = outcome
         .backup_snapshot
@@ -744,20 +743,20 @@ fn rbq_backs_up_dirty_work_to_a_peer_over_pinned_tls_and_it_restores_off_machine
     // Misconfigurations are refused before restic runs.
     let mut no_user = config.clone();
     no_user.backup.repository = Some(format!("rest:https://localhost:{}/", server.port));
-    let error = rebsync_core::sync::initialize_backup(&no_user)
+    let error = rbq_native::sync::initialize_backup(&no_user)
         .unwrap_err()
         .to_string();
     assert!(error.contains("needs the user"), "{error}");
     let mut inline = config.clone();
     inline.backup.repository = Some(format!("rest:https://{USER}:x@localhost:{}/", server.port));
     assert!(
-        rebsync_core::sync::initialize_backup(&inline)
+        rbq_native::sync::initialize_backup(&inline)
             .unwrap_err()
             .to_string()
             .contains("already carries a password")
     );
     inline.backup.rest_password_file = None;
-    let summary = rebsync_core::run(&inline, rebsync_core::RunOptions { apply: false }).unwrap();
+    let summary = rbq_native::run(&inline, rbq_native::RunOptions { apply: false }).unwrap();
     assert!(
         summary.issues.iter().any(|i| i.contains("inline password")),
         "{:?}",
@@ -1086,7 +1085,7 @@ fn bodies_without_declared_length_are_small_or_refused() {
 #[test]
 fn self_signed_certificates_cover_the_requested_names() {
     let home = tempfile::tempdir().unwrap();
-    let config = rebsync_core::Config::defaults(home.path().to_path_buf());
+    let config = rbq_native::Config::defaults(home.path().to_path_buf());
     let (a, _, path_a, _) = restic_rest::self_signed_certificate(
         &config,
         vec!["localhost".into(), "backup.example".into()],

@@ -143,8 +143,8 @@ enum DashAction {
 #[cfg(feature = "peer")]
 pub fn run(args: &DashArgs) -> Result<i32> {
     use anyhow::{anyhow, bail};
-    use rebsync_core::credentials::CredentialStore;
-    use rebsync_core::dash_pairing::{self as pairing, Dash, Outcome, PendingStore};
+    use rbq_native::credentials::CredentialStore;
+    use rbq_native::dash_pairing::{self as pairing, Dash, Outcome, PendingStore};
     use std::time::Duration;
 
     let store = credential_store(&args.credential_store, args.seal)?;
@@ -297,12 +297,12 @@ pub fn run(args: &DashArgs) -> Result<i32> {
                 .into_iter()
                 .filter(|c| {
                     c.audience.account_id == dash.origin()
-                        && c.kind == rebsync_core::credentials::CredentialKind::DashBearer
+                        && c.kind == rbq_native::credentials::CredentialKind::DashBearer
                         && c.created_at <= now
                         && !c.disabled
                         && scopes.iter().all(|s| c.scopes.contains(s))
-                        && (!scopes.contains(&rebsync_core::credentials::Scope::Connector)
-                            || c.scopes == [rebsync_core::credentials::Scope::Connector])
+                        && (!scopes.contains(&rbq_native::credentials::Scope::Connector)
+                            || c.scopes == [rbq_native::credentials::Scope::Connector])
                         && c.expires_at > now + renew_days * 86_400
                 })
                 .max_by_key(|c| c.expires_at);
@@ -367,8 +367,8 @@ pub fn run(args: &DashArgs) -> Result<i32> {
 
 /// The requested scopes, or all four by default.
 #[cfg(feature = "peer")]
-fn requested_scopes(scopes: &[ScopeArg]) -> Vec<rebsync_core::credentials::Scope> {
-    use rebsync_core::credentials::Scope;
+fn requested_scopes(scopes: &[ScopeArg]) -> Vec<rbq_native::credentials::Scope> {
+    use rbq_native::credentials::Scope;
     if scopes.is_empty() {
         return vec![Scope::Describe, Scope::List, Scope::Read, Scope::Append];
     }
@@ -396,17 +396,13 @@ fn now() -> u64 {
 /// and the approval link. Neither is a secret (the claim nonce stays here).
 /// Best effort: no notification daemon is not an error.
 #[cfg(feature = "peer")]
-fn notify_approval(pending: &rebsync_core::dash_pairing::Pending) {
+fn notify_approval(pending: &rbq_native::dash_pairing::Pending) {
     let body = format!(
         "Approve '{}' in Dash if it shows code {}:\n{}",
         pending.device_label, pending.matching_code, pending.approval_url
     );
-    let shown = rebsync_core::process::run(
-        rebsync_core::process::command("notify-send").args([
-            "--",
-            "RAGBAZ: pair this device",
-            &body,
-        ]),
+    let shown = rbq_native::process::run(
+        rbq_native::process::command("notify-send").args(["--", "RAGBAZ: pair this device", &body]),
         5,
         None,
     )
@@ -422,13 +418,13 @@ fn notify_approval(pending: &rebsync_core::dash_pairing::Pending) {
 pub fn credential_store(
     dir: &std::path::Path,
     seal: Seal,
-) -> Result<rebsync_core::credentials::files::FileStore> {
-    let store = rebsync_core::dash_pairing::open_store(dir)?;
+) -> Result<rbq_native::credentials::files::FileStore> {
+    let store = rbq_native::dash_pairing::open_store(dir)?;
     match seal {
         Seal::None => Ok(store),
         #[cfg(all(feature = "secret-service", target_os = "linux"))]
         Seal::SecretService => {
-            use rebsync_core::credentials::secret_service::SecretServiceSealer;
+            use rbq_native::credentials::secret_service::SecretServiceSealer;
             let sealer = SecretServiceSealer::for_store(store.dir()).map_err(|error| {
                 anyhow::anyhow!(
                     "the Secret Service is unavailable or locked ({error:?}). Unlock your keyring, \
@@ -459,7 +455,7 @@ fn default_label() -> String {
         .filter(|c| !c.is_control())
         .take(64)
         .collect();
-    if rebsync_core::dash_pairing::valid_label(&name) {
+    if rbq_native::dash_pairing::valid_label(&name) {
         name
     } else {
         "rbq device".into()

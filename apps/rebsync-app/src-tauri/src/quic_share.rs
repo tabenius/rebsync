@@ -13,7 +13,7 @@
 //! the HTTP endpoint does.
 
 use crate::peer::{Clients, SharedStorage};
-use rebsync_core::{
+use rbq_native::{
     ObjectKey, ObjectStorage, PutOutcome, StorageError,
     storage::{ObjectMeta, StorageCapabilities},
     transport::{self, pairing::TrustStore, quic::Identity},

@@ -3,7 +3,7 @@
 #![cfg(all(unix, feature = "storage-object-store"))]
 
 use anyhow::Result;
-use rebsync_core::{
+use rbq_native::{
     Config, FsObjectStorage, ObjectKey, ObjectStorage, PutOutcome, gitlayer,
     journal::Journal,
     layer,

@@ -1,6 +1,6 @@
 //! The operator terminal over loopback: real PTY, real WebSocket.
 #![cfg(all(unix, feature = "term"))]
-use rebsync_core::term::{Identify, ServeOptions, Server, TermConfig};
+use rbq_native::term::{Identify, ServeOptions, Server, TermConfig};
 use std::{
     net::{IpAddr, TcpListener, TcpStream},
     time::{Duration, Instant},

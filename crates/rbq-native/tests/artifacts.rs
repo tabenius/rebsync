@@ -1,5 +1,5 @@
 #![cfg(all(feature = "peer-http", feature = "serve"))]
-use rebsync_core::artifacts::{Artifacts, SourceRef};
+use rbq_native::artifacts::{Artifacts, SourceRef};
 use serde_json::{Value, json};
 use std::time::Duration;
 

@@ -1,6 +1,6 @@
 #![cfg(all(feature = "peer-http", feature = "storage-object-store"))]
 use anyhow::{Result, ensure};
-use rebsync_core::{
+use rbq_native::{
     FsObjectStorage, ObjectKey, ObjectStorage, layer,
     repository_sync::{self, RepositoryApi, Source},
 };

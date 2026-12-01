@@ -7,7 +7,7 @@
 //! connection string (`peer=`), so the token is never sent in clear and no
 //! other device can pose as this phone.
 
-use rebsync_core::{ObjectKey, ObjectStorage, PutOutcome, StorageError};
+use rbq_native::{ObjectKey, ObjectStorage, PutOutcome, StorageError};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
@@ -145,8 +145,8 @@ impl Clients {
 
 /// The QUIC share reports its requests here too, so one list shows every
 /// client however it connected, and the same failure throttle applies.
-impl rebsync_core::transport::Observer for Clients {
-    fn request(&self, record: &rebsync_core::transport::RequestRecord<'_>) {
+impl rbq_native::transport::Observer for Clients {
+    fn request(&self, record: &rbq_native::transport::RequestRecord<'_>) {
         self.record(
             record.transport,
             record.peer,
@@ -183,7 +183,7 @@ impl Peer {
         storage: SharedStorage,
         clients: Arc<Clients>,
         writes_paused: Arc<AtomicBool>,
-        identity: &rebsync_core::transport::quic::Identity,
+        identity: &rbq_native::transport::quic::Identity,
     ) -> Result<Self, String> {
         let tls = || tiny_http::SslConfig {
             certificate: identity.certificate_pem().into_bytes(),
@@ -427,7 +427,7 @@ fn handle(
                     let mut page: Vec<_> = items
                         .into_iter()
                         .filter(|m| m.key.as_str() > after.as_str())
-                        .filter(|m| rebsync_core::peer::validate_peer_key(&m.key).is_ok())
+                        .filter(|m| rbq_native::peer::validate_peer_key(&m.key).is_ok())
                         .take(limit + 1)
                         .map(|m| serde_json::json!({"key": m.key, "size": m.size}))
                         .collect();
@@ -455,7 +455,7 @@ fn handle(
                 Ok(key) => key,
                 Err(e) => return respond(request, 400, error(&e.to_string()), true, true),
             };
-            if rebsync_core::peer::validate_peer_key(key.as_str()).is_err() {
+            if rbq_native::peer::validate_peer_key(key.as_str()).is_err() {
                 return respond(
                     request,
                     400,
@@ -494,7 +494,7 @@ fn handle(
                 Ok(key) => key,
                 Err(e) => return respond(request, 400, error(&e.to_string()), true, true),
             };
-            if rebsync_core::peer::validate_peer_key(key.as_str()).is_err() {
+            if rbq_native::peer::validate_peer_key(key.as_str()).is_err() {
                 return respond(
                     request,
                     400,
@@ -552,7 +552,7 @@ fn handle(
                     {
                         return respond(request, 400, error("could not read body"), true, true);
                     }
-                    if rebsync_core::peer::validate_received_object(key.as_str(), &body).is_err() {
+                    if rbq_native::peer::validate_received_object(key.as_str(), &body).is_err() {
                         return respond(
                             request,
                             400,

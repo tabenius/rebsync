@@ -3,7 +3,7 @@ use rebeqah_logic_tests::{
     peer::{Clients, SharedStorage},
     quic_share,
 };
-use rebsync_core::{
+use rbq_native::{
     FsObjectStorage, ObjectStorage,
     journal::Journal,
     layer,
@@ -147,7 +147,7 @@ fn the_phone_keeps_its_identity_and_refuses_a_wrong_pin() {
 
 #[test]
 fn a_laptop_pairs_with_the_phone_by_invitation_and_then_needs_no_token() {
-    use rebsync_core::transport::{Scopes, pairing, quic::Identity};
+    use rbq_native::transport::{Scopes, pairing, quic::Identity};
     let t = tempfile::tempdir().unwrap();
     let store: Arc<dyn ObjectStorage> =
         Arc::new(FsObjectStorage::open(t.path().join("phone")).unwrap());

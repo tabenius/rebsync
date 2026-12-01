@@ -4,10 +4,10 @@
 //! HTTP(S), or the same API over a Unix socket. The API knows identities only;
 //! checkouts on this box are found by walking a root and computing Frog keys,
 //! as Frog's own local projection does, so no Frog process is needed.
+use crate::process;
 use anyhow::{Context, Result, bail, ensure};
-use rebsync_core::{
-    process,
-    repo_registry::{self as model, Checkout, DirOptions, Endpoint, Host, PullResult, Source},
+use rebsync_core::repo_registry::{
+    self as model, Checkout, DirOptions, Endpoint, Host, PullResult, Source,
 };
 use serde_json::Value;
 use std::{

@@ -11,9 +11,9 @@
 //! Keystore (`android_keystore.rs`), so the files hold ciphertext; elsewhere
 //! (desktop builds, tests) the caller may pass no sealer.
 
-use rebsync_core::credentials::files::{FileStore, Sealer};
-use rebsync_core::credentials::{CredentialStore, Descriptor, Scope};
-use rebsync_core::dash_pairing::{
+use rbq_native::credentials::files::{FileStore, Sealer};
+use rbq_native::credentials::{CredentialStore, Descriptor, Scope};
+use rbq_native::dash_pairing::{
     self as pairing, Dash, Outcome, PendingStore, PendingSummary, State,
 };
 use serde::Serialize;
@@ -149,7 +149,7 @@ impl DashLink {
     /// (revoked, expired or unknown), it is disabled here so it is not tried
     /// again.
     fn refusal(&self, key_id: &str, error: anyhow::Error) -> String {
-        if rebsync_core::is_unauthorized(&error) {
+        if rbq_native::is_unauthorized(&error) {
             let _ = self.forget(key_id);
             "Dash no longer accepts this phone's credential (revoked or expired). \
              It is forgotten here; pair again."
@@ -165,7 +165,7 @@ impl DashLink {
         &self,
         key_id: &str,
         scope: Scope,
-    ) -> Result<(Descriptor, rebsync_core::repository::Repository), String> {
+    ) -> Result<(Descriptor, rbq_native::repository::Repository), String> {
         let descriptor = self
             .store
             .descriptor(key_id)
@@ -174,7 +174,7 @@ impl DashLink {
             .store
             .use_secret(key_id, &descriptor.audience, &scope, now())
             .map_err(|error| match error {
-                rebsync_core::credentials::StoreError::Locked => {
+                rbq_native::credentials::StoreError::Locked => {
                     "this phone's key for the credential is unavailable (Android Keystore)".to_owned()
                 }
                 _ => format!(
@@ -183,7 +183,7 @@ impl DashLink {
             })?;
         let token = std::str::from_utf8(secret.expose()).map_err(|_| "unreadable credential")?;
         let repository =
-            rebsync_core::repository::Repository::connect(&descriptor.audience.endpoint, token)
+            rbq_native::repository::Repository::connect(&descriptor.audience.endpoint, token)
                 .map_err(|e| format!("{e:#}"))?;
         Ok((descriptor, repository))
     }
@@ -204,12 +204,12 @@ impl DashLink {
 
     /// This phone's source in Dash: chosen once (a random id and the name
     /// given the first time) and reused, as repository sources require.
-    fn source(&self, name: &str) -> Result<rebsync_core::repository_sync::Source, String> {
+    fn source(&self, name: &str) -> Result<rbq_native::repository_sync::Source, String> {
         let path = self.store.dir().join(SOURCE_FILE);
         if let Ok(bytes) = std::fs::read(&path) {
             let kept: KeptSource =
                 serde_json::from_slice(&bytes).map_err(|_| "unreadable phone source record")?;
-            return rebsync_core::repository_sync::Source::new(&kept.id, &kept.name)
+            return rbq_native::repository_sync::Source::new(&kept.id, &kept.name)
                 .map_err(|e| format!("{e:#}"));
         }
         let mut random = [0_u8; 16];
@@ -223,7 +223,7 @@ impl DashLink {
         );
         let name = name.trim();
         let source =
-            rebsync_core::repository_sync::Source::new(&id, name).map_err(|e| format!("{e:#}"))?;
+            rbq_native::repository_sync::Source::new(&id, name).map_err(|e| format!("{e:#}"))?;
         let bytes = serde_json::to_vec(&KeptSource {
             id,
             name: name.to_owned(),
@@ -255,16 +255,16 @@ impl DashLink {
     pub fn send(
         &self,
         key_id: &str,
-        storage: &dyn rebsync_core::ObjectStorage,
+        storage: &dyn rbq_native::ObjectStorage,
         name: &str,
-    ) -> Result<rebsync_core::repository_sync::Report, String> {
+    ) -> Result<rbq_native::repository_sync::Report, String> {
         let (_, repository) = self.connect(key_id, Scope::Append)?;
         let source = self.source(name)?;
-        let layers: Vec<String> = rebsync_core::layer::LAYERS
+        let layers: Vec<String> = rbq_native::layer::LAYERS
             .iter()
             .map(|l| (*l).to_owned())
             .collect();
-        rebsync_core::repository_sync::push(&repository, storage, &source, &layers)
+        rbq_native::repository_sync::push(&repository, storage, &source, &layers)
             .map_err(|error| self.refusal(key_id, error))
     }
 }

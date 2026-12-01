@@ -1,6 +1,6 @@
 //! End to end: the real `rbq peer` client against the real app server.
 use rebeqah_logic_tests::peer::{Clients, Peer as PhoneServer, SharedStorage};
-use rebsync_core::{
+use rbq_native::{
     FsObjectStorage, ObjectKey, ObjectStorage,
     journal::Journal,
     layer,
@@ -38,7 +38,7 @@ fn push_to_phone_then_pull_to_another_machine() {
     let phone: Arc<dyn ObjectStorage> =
         Arc::new(FsObjectStorage::open(t.path().join("phone")).unwrap());
     let shared: SharedStorage = Arc::new(RwLock::new(phone.clone()));
-    let identity = rebsync_core::transport::quic::Identity::generate().unwrap();
+    let identity = rbq_native::transport::quic::Identity::generate().unwrap();
     let server = PhoneServer::start(
         0,
         "tok3n".into(),

@@ -1,5 +1,5 @@
 #![cfg(all(feature = "peer-http", feature = "serve"))]
-use rebsync_core::repository::{Repository, read_input, write_output};
+use rbq_native::repository::{Repository, read_input, write_output};
 use sha2::{Digest, Sha256};
 use std::time::Duration;
 

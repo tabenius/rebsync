@@ -9,12 +9,12 @@ repository.workspace = true
 default = ["storage", "peer", "serve", "secret-service", "term", "https"]
 # https:// Frog model endpoints for rbq repo.
 https = ["rbq-native/https"]
-storage = ["rebsync-core/storage-object-store"]
-peer = ["storage", "rebsync-core/peer-http", "rebsync-core/peer-transport", "rebsync-core/peer-quic"]
-serve = ["storage", "rebsync-core/serve"]
-term = ["rebsync-core/term"]
+storage = ["rbq-native/storage-object-store"]
+peer = ["storage", "rbq-native/peer-http", "rbq-native/peer-transport", "rbq-native/peer-quic"]
+serve = ["storage", "rbq-native/serve"]
+term = ["rbq-native/term"]
 # Seal Dash credentials with a key in the desktop Secret Service (Linux).
-secret-service = ["rebsync-core/secret-service"]
+secret-service = ["rbq-native/secret-service"]
 
 [[bin]]
 name = "rbq"
@@ -28,7 +28,6 @@ path = "src/rebsync.rs"
 [dependencies]
 rbq-stream-wire = { path = "../rbq-stream-wire" }
 wait-timeout = "0.2"
-rebsync-core = { path = "../rebsync-core", default-features = false }
 rbq-native = { path = "../rbq-native", default-features = false }
 anyhow.workspace = true
 serde_json.workspace = true

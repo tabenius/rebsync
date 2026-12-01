@@ -209,7 +209,7 @@ suitable keystore-transfer channel.
 | Dash Worker account/R2/D1/queue handlers | Keep JS/TS platform adapters and account authority |
 | Browser presentation and native lifecycle | Keep React/TS UI; native Rust credential/signing boundary |
 
-Most Tauri backend code is already Rust and already depends on `rebsync-core`.
+Most Tauri backend code is already Rust and already depends on the rebsync crates (now `rbq-native`, which re-exports `rebsync-core`).
 Extract duplicated policy before rewriting languages. A Rust/WASM pure validator
 is an option only if generated contracts/vectors prove insufficient; measure
 bundle size, startup, compatibility and maintenance cost first. Do not port

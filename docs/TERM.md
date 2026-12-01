@@ -89,7 +89,7 @@ retries until it is.
   origin and `Host` to be the bind address or a configured name, so another
   site in an operator's browser cannot use the operator's mesh identity, and
   DNS rebinding fails. The page is served with a strict CSP and xterm.js is
-  bundled in the binary (`crates/rebsync-core/assets/term/VENDOR.md`).
+  bundled in the binary (`crates/rbq-native/assets/term/VENDOR.md`).
 - **Loopback** means "whoever can connect to this host locally", which is
   why it needs `--allow-loopback`. Use it behind an SSH tunnel, not on shared
   machines.

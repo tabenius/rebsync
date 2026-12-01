@@ -1,7 +1,7 @@
 use anyhow::Result;
 use clap::{Args, Subcommand};
+use rbq_native::repo_registry::{self, DirOptions, Source};
 use rbq_native::repos::NativeHost;
-use rebsync_core::repo_registry::{self, DirOptions, Source};
 use std::path::PathBuf;
 
 #[derive(Args)]

@@ -82,7 +82,7 @@ enum ArtifactAction {
 
 #[cfg(feature = "peer")]
 pub fn run(args: &ArtifactArgs) -> Result<i32> {
-    use rebsync_core::artifacts::{Artifacts, SourceRef};
+    use rbq_native::artifacts::{Artifacts, SourceRef};
     let reference = |value: &Reference| SourceRef::new(value.source.clone(), value.id.clone());
     let mut client = Artifacts::from_token_file(&args.endpoint, &args.token_file)?;
     if let ArtifactAction::Watch {
@@ -138,7 +138,7 @@ pub fn run(args: &ArtifactArgs) -> Result<i32> {
 
 #[cfg(feature = "peer")]
 fn watch(
-    client: &mut rebsync_core::artifacts::Artifacts,
+    client: &mut rbq_native::artifacts::Artifacts,
     mut after: u64,
     interval: u64,
     batches: u64,
@@ -160,8 +160,8 @@ fn watch(
         {
             // No authored text, URL, recipient keys or capability is passed to a
             // desktop helper. A notification never carries an approval action.
-            let accepted = rebsync_core::process::run(
-                rebsync_core::process::command("notify-send").args([
+            let accepted = rbq_native::process::run(
+                rbq_native::process::command("notify-send").args([
                     "--",
                     "RAGBAZ",
                     "New activity in your private inbox.",

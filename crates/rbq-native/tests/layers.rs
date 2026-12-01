@@ -2,9 +2,7 @@
 #![cfg(all(unix, feature = "storage-object-store"))]
 
 use anyhow::Result;
-use rebsync_core::{
-    Config, FsObjectStorage, RunOptions, agenda, frog, journal::Journal, layer, run,
-};
+use rbq_native::{Config, FsObjectStorage, RunOptions, agenda, frog, journal::Journal, layer, run};
 use sha2::{Digest, Sha256};
 use std::{fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
 
@@ -92,7 +90,7 @@ fn future_agenda_schema_signals_unavailable_migration() {
     .unwrap();
     let error = agenda::check_edition(t.path(), true).unwrap_err();
     let blocked = error
-        .downcast_ref::<rebsync_core::migration::MigrationBlocked>()
+        .downcast_ref::<rbq_native::migration::MigrationBlocked>()
         .unwrap();
     assert_eq!(blocked.status, "unavailable");
 }
@@ -243,7 +241,7 @@ fn apply_runs_report_layer_status() -> Result<()> {
 
 #[test]
 fn prune_keeps_newest_respects_grace_and_never_breaks_survivors() -> Result<()> {
-    use rebsync_core::{ObjectKey, ObjectStorage, chrono::Duration as Span, layer::Retention};
+    use rbq_native::{ObjectKey, ObjectStorage, chrono::Duration as Span, layer::Retention};
     let t = tempfile::tempdir()?;
     let config = config(t.path());
     let storage = FsObjectStorage::open(&config.storage.root)?;
@@ -339,7 +337,7 @@ fn prune_keeps_newest_respects_grace_and_never_breaks_survivors() -> Result<()> 
 
 #[test]
 fn fsck_finds_damaged_missing_and_unreadable_snapshots() -> Result<()> {
-    use rebsync_core::{ObjectKey, ObjectStorage};
+    use rbq_native::{ObjectKey, ObjectStorage};
     let t = tempfile::tempdir()?;
     let config = config(t.path());
     frog_db(&t.path().join("AGENTS.db"), 6000);
@@ -404,7 +402,7 @@ fn fsck_finds_damaged_missing_and_unreadable_snapshots() -> Result<()> {
 
 #[test]
 fn publishing_refuses_to_reuse_a_same_size_corrupt_chunk() -> Result<()> {
-    use rebsync_core::ObjectStorage;
+    use rbq_native::ObjectStorage;
 
     let t = tempfile::tempdir()?;
     let store = FsObjectStorage::open(t.path().join("objects"))?;
@@ -467,7 +465,7 @@ fn external_layers_publish_list_assemble_and_fsck_but_stay_out_of_defaults() -> 
     assert_eq!((report.snapshots_checked, report.snapshots_ok), (1, 1));
     // Registered, but neither one of rbq's own layers nor exchanged by default.
     assert!(layer::is_known("opendata") && !layer::LAYERS.contains(&"opendata"));
-    assert!(!rebsync_core::peer::default_prefixes().contains(&"opendata/".to_string()));
+    assert!(!rbq_native::peer::default_prefixes().contains(&"opendata/".to_string()));
     assert!(!layer::is_known("messages"));
     assert!(
         layer::publish_files(

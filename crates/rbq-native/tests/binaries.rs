@@ -2,7 +2,7 @@
 #![cfg(all(unix, feature = "storage-object-store"))]
 
 use anyhow::Result;
-use rebsync_core::{Config, FsObjectStorage, binaries, journal::Journal, layer};
+use rbq_native::{Config, FsObjectStorage, binaries, journal::Journal, layer};
 use serde_json::Value;
 use std::{
     fs,
@@ -203,7 +203,7 @@ fn restore_never_overwrites_an_existing_path() -> Result<()> {
 
 #[test]
 fn a_digest_mismatch_leaves_no_executable_at_the_destination() -> Result<()> {
-    use rebsync_core::ObjectKey;
+    use rbq_native::ObjectKey;
     let home = tempfile::tempdir()?;
     let config = config(home.path());
     let storage = FsObjectStorage::open(&config.storage.root)?;
@@ -219,9 +219,9 @@ fn a_digest_mismatch_leaves_no_executable_at_the_destination() -> Result<()> {
     // each other, but not with what the owner record promises.
     let key = ObjectKey::parse(&outcome.manifest_key)?;
     let mut manifest: Value =
-        serde_json::from_slice(&rebsync_core::ObjectStorage::get(&storage, &key)?)?;
+        serde_json::from_slice(&rbq_native::ObjectStorage::get(&storage, &key)?)?;
     manifest["owner"]["tools"][0]["sha256"] = Value::String("ab".repeat(32));
-    rebsync_core::ObjectStorage::put(&storage, &key, &serde_json::to_vec(&manifest)?)?;
+    rbq_native::ObjectStorage::put(&storage, &key, &serde_json::to_vec(&manifest)?)?;
     let into = home.path().join("bin/rbq");
     let error =
         binaries::restore(&config, &storage, &outcome.id, "rbq", &into, &mut journal).unwrap_err();

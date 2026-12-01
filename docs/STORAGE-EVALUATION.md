@@ -203,7 +203,7 @@ RAM use, binary size, availability or provider reliability.
 
 `object_store` 0.14.2 is now the first adapter behind a Rebeqah-owned
 `ObjectStorage` trait, but only for a local filesystem root and only behind the
-`storage-object-store` feature in `rebsync-core`. The CLI enables that feature by
+`storage-object-store` feature in `rbq-native` (formerly `rebsync-core`). The CLI enables that feature by
 default; `--no-default-features` omits it. This is an interface and durability
 experiment, not production cloud adoption: no S3/R2 profile, multipart upload,
 restic REST serving or peer negotiation is wired up, and the existing restic

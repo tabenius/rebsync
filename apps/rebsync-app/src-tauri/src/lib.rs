@@ -14,7 +14,7 @@ mod volumes;
 
 use datastore::{MoveStatus, Settings};
 use peer::{Clients, Peer, SharedStorage};
-use rebsync_core::{FsObjectStorage, ObjectStorage};
+use rbq_native::{FsObjectStorage, ObjectStorage};
 use serde::Serialize;
 use std::{
     path::{Path, PathBuf},
@@ -72,7 +72,7 @@ struct Connection {
 /// classified by rbq's detector (interface names, and Tailscale's own IPv6
 /// range; Android's VPN apps all appear as `tun0`).
 fn interface_kind(name: &str, ip: std::net::IpAddr) -> &'static str {
-    use rebsync_core::overlay::{self, InterfaceAddress, OverlayKind};
+    use rbq_native::overlay::{self, InterfaceAddress, OverlayKind};
     let classified = overlay::classify(&[InterfaceAddress {
         interface: name.to_owned(),
         address: ip,
@@ -208,7 +208,7 @@ fn pair_invite(app: State<'_, App>, read_only: bool) -> Result<Invitation, Strin
     let secret = share
         .trust
         .invite(
-            rebsync_core::transport::Scopes {
+            rbq_native::transport::Scopes {
                 read: true,
                 write: !read_only,
             },
@@ -239,7 +239,7 @@ fn pair_invite(app: State<'_, App>, read_only: bool) -> Result<Invitation, Strin
 #[tauri::command]
 fn paired_devices(
     app: State<'_, App>,
-) -> Result<Vec<rebsync_core::transport::pairing::Paired>, String> {
+) -> Result<Vec<rbq_native::transport::pairing::Paired>, String> {
     let quic = app.quic.lock().map_err(|_| "share lock")?;
     Ok(quic
         .as_ref()
@@ -268,8 +268,8 @@ async fn with_dash<T: Send + 'static>(
 
 #[derive(Serialize)]
 struct DashStatus {
-    pending: Vec<rebsync_core::dash_pairing::PendingSummary>,
-    credentials: Vec<rebsync_core::credentials::Descriptor>,
+    pending: Vec<rbq_native::dash_pairing::PendingSummary>,
+    credentials: Vec<rbq_native::credentials::Descriptor>,
     /// How stored credentials are protected at rest, for the screen.
     protection: String,
 }
@@ -329,7 +329,7 @@ async fn dash_pair_poll(
 async fn dash_pair_cancel(
     app: State<'_, App>,
     pairing_id: String,
-) -> Result<rebsync_core::dash_pairing::State, String> {
+) -> Result<rbq_native::dash_pairing::State, String> {
     with_dash(app, move |link| link.cancel(&pairing_id)).await
 }
 
@@ -345,7 +345,7 @@ async fn dash_send(
     app: State<'_, App>,
     key_id: String,
     name: String,
-) -> Result<rebsync_core::repository_sync::Report, String> {
+) -> Result<rbq_native::repository_sync::Report, String> {
     // Read through the current data root (it can move between volumes).
     let storage = quic_share::FollowStorage(app.storage.clone());
     with_dash(app, move |link| link.send(&key_id, &storage, &name)).await
@@ -410,13 +410,13 @@ fn overview(app: State<'_, App>) -> Result<Overview, String> {
     if !caps.owner_only_permissions {
         warnings.push("This volume does not enforce file permissions. Anyone with physical access to the card or stick can read the data; Mneme snapshots contain private transcripts.".into());
     }
-    let mneme = rebsync_core::mneme::stats(storage.as_ref())
+    let mneme = rbq_native::mneme::stats(storage.as_ref())
         .ok()
         .filter(|s| s.snapshots > 0)
         .and_then(|s| serde_json::to_value(s).ok());
     let layers: Vec<serde_json::Value> = ["frog", "agenda", "git"]
         .iter()
-        .filter_map(|layer| rebsync_core::layer::stats(storage.as_ref(), layer).ok())
+        .filter_map(|layer| rbq_native::layer::stats(storage.as_ref(), layer).ok())
         .filter(|s| s.snapshots > 0)
         .filter_map(|s| serde_json::to_value(s).ok())
         .collect();
@@ -433,7 +433,7 @@ fn overview(app: State<'_, App>) -> Result<Overview, String> {
                 connections(
                     port,
                     &settings.token,
-                    &rebsync_core::transport::quic::Identity::load_or_create(
+                    &rbq_native::transport::quic::Identity::load_or_create(
                         &app.internal.join("quic-identity"),
                     )
                     .map(|identity| identity.peer_id().to_owned())
@@ -470,7 +470,7 @@ fn start_peer(app: &App, settings: &Settings) -> Result<u16, String> {
         return Ok(peer.port);
     }
     // One key for both servers: HTTPS and QUIC clients pin the same id.
-    let identity = rebsync_core::transport::quic::Identity::load_or_create(
+    let identity = rbq_native::transport::quic::Identity::load_or_create(
         &app.internal.join("quic-identity"),
     )
     .map_err(|e| format!("{e:#}"))?;
@@ -685,7 +685,7 @@ pub fn run() {
                 datastore::save(&settings_path, &settings).map_err(std::io::Error::other)?;
             }
             #[cfg(target_os = "android")]
-            let sealer: Option<Arc<dyn rebsync_core::credentials::files::Sealer>> =
+            let sealer: Option<Arc<dyn rbq_native::credentials::files::Sealer>> =
                 Some(Arc::new(android_keystore::KeystoreSealer));
             #[cfg(not(target_os = "android"))]
             let sealer = None;

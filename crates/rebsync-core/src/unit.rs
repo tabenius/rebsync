@@ -6,10 +6,9 @@
 //! layer manifests or ObjectStorage.
 
 pub use ragbaz_unit_core::{
-    BlobRef, BridgeRegisterReq, BridgeRegisterResp, BridgeToFc, CapProbe, Change as InboxChange,
-    DeliveryStatus, Event, EventState, FcToBridge, Inbox, InboxError, MachineId, OsMachineId,
-    PluginDependency, PluginManifest, PowProof, Promise, ResponseMeta, SyncPage, SyncRequest,
-    UnitCaps, VersionSelector,
+    BlobRef, BridgeRegisterReq, BridgeRegisterResp, BridgeToFc, CapProbe, DeliveryStatus, Event,
+    EventState, FcToBridge, MachineId, PluginDependency, PluginManifest, PowProof, Promise,
+    ResponseMeta, SyncPage, SyncRequest, UnitCaps, VersionSelector,
 };
 
 /// Recommended service name for LAN discovery of a bridge/unit daemon.

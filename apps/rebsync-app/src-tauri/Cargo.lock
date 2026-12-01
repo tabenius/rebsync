@@ -3079,6 +3079,35 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "20675572f6f24e9e76ef639bc5552774ed45f1c30e2951e1e99c59888861c539"
 
 [[package]]
+name = "rbq-native"
+version = "0.1.5"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "chrono",
+ "futures",
+ "getrandom 0.2.17",
+ "if-addrs",
+ "libc",
+ "object_store",
+ "quinn",
+ "rcgen",
+ "rebsync-core",
+ "rustls",
+ "rustls-webpki",
+ "serde",
+ "serde-saphyr",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+ "toml 0.8.2",
+ "ureq",
+ "url",
+ "walkdir",
+]
+
+[[package]]
 name = "rcgen"
 version = "0.14.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3104,7 +3133,7 @@ dependencies = [
  "log",
  "ndk-context",
  "qrcode",
- "rebsync-core",
+ "rbq-native",
  "serde",
  "serde_json",
  "sha2",
@@ -3124,24 +3153,12 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "ed25519-dalek",
- "futures",
  "getrandom 0.2.17",
- "if-addrs",
  "libc",
- "object_store",
- "quinn",
- "rcgen",
- "rustls",
- "rustls-webpki",
  "serde",
- "serde-saphyr",
  "serde_json",
  "sha2",
  "tempfile",
- "tokio",
- "toml 0.8.2",
- "ureq",
- "url",
  "walkdir",
 ]
 

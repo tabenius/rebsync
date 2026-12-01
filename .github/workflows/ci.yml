@@ -69,11 +69,12 @@ jobs:
       - run: cargo metadata --locked --format-version 1 > /dev/null
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - run: cargo test --workspace --locked
-      - run: cargo test -p rebsync-core --features unit-core --locked
-      - run: cargo test -p rebsync-core --features storage-object-store --locked
+      - run: cargo test -p rebsync-core --locked
+      - run: cargo test -p rbq-native --features unit-core --locked
+      - run: cargo test -p rbq-native --features storage-object-store --locked
       - run: cargo check -p rebsync-cli --no-default-features --locked
       - name: Credentials sealed by a real Secret Service (GNOME Keyring)
-        run: scripts/with-secret-service.sh cargo test -p rebsync-core --features secret-service --test secret_service --locked -- --ignored
+        run: scripts/with-secret-service.sh cargo test -p rbq-native --features secret-service --test secret_service --locked -- --ignored
       - name: Rebeqah app logic (no Tauri/GTK needed)
         run: cargo test --manifest-path apps/rebsync-app/logic-tests/Cargo.toml
   unit-core-portable:
@@ -85,7 +86,8 @@ jobs:
       - run: cargo test -p rebsync-core --no-default-features --lib cas::tests --locked
       - run: cargo test -p rebsync-core --no-default-features --lib evacuation::tests --locked
   core-wasm:
-    # Core stays free of native-only dependencies; host I/O lives in rbq-native.
+    # Core stays free of processes, sockets and native-only dependencies;
+    # host I/O lives in rbq-native.
     # unit-core is excluded: ragbaz-unit-core pulls sqlite and uuid upstream.
     runs-on: ubuntu-latest
     steps:
@@ -95,3 +97,4 @@ jobs:
           targets: wasm32-wasip2,wasm32-unknown-unknown
       - run: cargo check -p rebsync-core --no-default-features --target wasm32-wasip2 --locked
       - run: cargo check -p rebsync-core --no-default-features --target wasm32-unknown-unknown --locked
+      - run: cargo test -p rebsync-core --no-default-features --locked
