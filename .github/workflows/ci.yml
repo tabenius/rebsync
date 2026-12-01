@@ -12,6 +12,28 @@ jobs:
       - run: sha256sum --check --strict schemas/SHA256SUMS
       - run: python scripts/validate_component.py --schema schemas/ragbaz.component.schema.json
       - run: python scripts/test_component.py --schema schemas/ragbaz.component.schema.json
+      - name: Validate CAS schema and independent byte vector
+        run: |
+          python - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          from jsonschema import Draft202012Validator
+          root = Path("contracts")
+          schema = json.loads((root / "cas-chunk.v1.schema.json").read_text())
+          vector = json.loads((root / "cas-chunk.v1.vectors.json").read_text())
+          Draft202012Validator.check_schema(schema)
+          validator = Draft202012Validator(schema)
+          ref = vector["reference"]
+          validator.validate(ref)
+          data = vector["input_utf8"].encode("utf-8")
+          assert hashlib.sha256(data).hexdigest() == ref["sha256"]
+          assert len(data) == ref["size"]
+          expected = f"cas/v1/domains/{ref['domain']}/chunks/sha256/{ref['sha256'][:2]}/{ref['sha256']}"
+          assert vector["key"] == expected
+          for mutation in ({"domain": "../private"}, {"sha256": ref["sha256"].upper()},
+                           {"size": 0}, {"size": 67108865}, {"extra": True}):
+              assert not validator.is_valid({**ref, **mutation}), mutation
+          PY
       - run: python scripts/test_android_release.py
       - run: python scripts/test_android_signing.py
       - run: python scripts/test_sign_android_release.py
