@@ -495,9 +495,151 @@ fn collect_with(
     }))
 }
 
+/// Explicit, path-free local projection for an authorized operator host.
+/// Does not walk Git repositories, contact a backup target, or verify a restore.
+/// The caller owns authorization and must not forward raw errors or local reports.
+pub fn collect_operator_view(config: &Config, storage: &dyn ObjectStorage) -> Result<Value> {
+    Ok(project_operator_status(&collect_layers(config, storage)?))
+}
+
+const OPERATOR_STATS: &[&str] = &[
+    "snapshots",
+    "logical_bytes",
+    "stored_chunks",
+    "stored_bytes",
+    "orphan_chunks",
+    "orphan_bytes",
+    "missing_chunks",
+    "missing_bytes",
+];
+
+fn operator_timestamp(value: &Value) -> Option<String> {
+    chrono::DateTime::parse_from_rfc3339(value.as_str()?)
+        .ok()
+        .map(|date| date.with_timezone(&Utc).to_rfc3339())
+}
+
+// This is an allowlist, not a redaction pass over the private status report.
+// Even when an internal field is added, it cannot become a wire field by default.
+fn project_operator_status(raw: &Value) -> Value {
+    // v1 is bounded to the six known native layers. External layers need an
+    // explicit future contract and disclosure decision rather than automatic export.
+    let known = ["mneme", "frog", "agenda", "git", "hypomnema", "binaries"];
+    let rows = raw["layers"].as_array();
+    let mut layers = Vec::new();
+    let mut observed = 0;
+    let mut needs_attention = false;
+    for name in known {
+        let row = rows
+            .and_then(|items| items.iter().find(|item| item["layer"].as_str() == Some(name)))
+            .unwrap_or(&Value::Null);
+        let enabled = row["enabled"].as_bool();
+        let stats = &row["stats"];
+        let counts = OPERATOR_STATS
+            .iter()
+            .map(|&field| {
+                (
+                    field.to_string(),
+                    json!(stats[field].as_u64().map(|n| n.to_string())),
+                )
+            })
+            .collect::<serde_json::Map<String, Value>>();
+        let has_stats = OPERATOR_STATS
+            .iter()
+            .all(|&field| stats[field].as_u64().is_some());
+        if has_stats {
+            observed += 1;
+        }
+        let state = match (enabled, has_stats, row["state"].as_str()) {
+            (Some(false), _, Some("disabled")) => "disabled",
+            (Some(true), true, Some("empty")) => "empty",
+            (Some(true), true, Some("incomplete")) => "incomplete",
+            (Some(true), true, Some("local-only")) => "local-only",
+            (Some(true), true, Some("mirror-pending")) => "mirror-pending",
+            // Native "synced" means local coverage and historical mirror
+            // evidence, not that today's remote bytes can be restored.
+            (Some(true), true, Some("synced")) => "mirror-recorded",
+            _ => "unavailable",
+        };
+        let mirror = match row["mirror"].as_str() {
+            Some("not-configured") => "not-configured",
+            Some("unverified") => "unverified",
+            Some("verified") => "recorded",
+            _ => "unknown",
+        };
+        if state != "disabled"
+            && (state != "mirror-recorded" || mirror != "recorded" || !has_stats)
+        {
+            needs_attention = true;
+        }
+        layers.push(json!({
+            "layer": name,
+            "enabled": enabled,
+            "state": state,
+            "mirror": mirror,
+            "stats": if has_stats { Value::Object(counts) } else { Value::Null },
+            "latest_snapshot_at": if has_stats { operator_timestamp(&stats["latest"]) } else { None },
+        }));
+    }
+    let backup = match raw["backup"].as_str() {
+        Some("configured (redacted)") => "configured",
+        Some("not configured") => "not-configured",
+        _ => "unknown",
+    };
+    json!({
+        "schema": "rbq.preservation-status.v1",
+        "source": "rbq-local",
+        "observed_at": operator_timestamp(&raw["generated_at"]),
+        "backup_configuration": backup,
+        "coverage": {"observed_layers": observed, "total_layers": known.len()},
+        "needs_attention": needs_attention,
+        "restore_verification": "not-assessed",
+        "layers": layers,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn operator_projection_never_exports_private_paths_or_claims_restore_success() {
+        let native = json!({
+            "generated_at": "2026-11-30T12:00:00Z",
+            "backup": "configured (redacted)",
+            "rbq_home": "/private/sentinel",
+            "storage_root": "/private/sentinel",
+            "repositories": [{"path": "/private/sentinel"}],
+            "issues": ["private-sentinel"],
+            "layers": [{
+                "layer": "mneme",
+                "enabled": true,
+                "state": "synced",
+                "mirror": "verified",
+                "reason": "private-sentinel",
+                "mirror_evidence": {"journal": "/private/sentinel"},
+                "stats": {
+                    "snapshots": 2, "logical_bytes": u64::MAX,
+                    "stored_chunks": 1, "stored_bytes": 100,
+                    "orphan_chunks": 0, "orphan_bytes": 0,
+                    "missing_chunks": 0, "missing_bytes": 0,
+                    "latest": "private-sentinel", "path": "/private/sentinel"
+                }
+            }]
+        });
+        let result = project_operator_status(&native);
+        assert_eq!(result["schema"], "rbq.preservation-status.v1");
+        assert_eq!(result["layers"][0]["state"], "mirror-recorded");
+        assert_eq!(result["layers"][0]["mirror"], "recorded");
+        assert_eq!(result["layers"][0]["stats"]["logical_bytes"], u64::MAX.to_string());
+        assert_eq!(result["layers"][0]["latest_snapshot_at"], Value::Null);
+        assert_eq!(result["layers"][1]["state"], "unavailable");
+        assert_eq!(result["layers"][1]["stats"], Value::Null);
+        assert_eq!(result["coverage"]["observed_layers"], 1);
+        assert_eq!(result["restore_verification"], "not-assessed");
+        assert_eq!(result["needs_attention"], true);
+        assert!(!result.to_string().contains("sentinel"));
+    }
 
     #[test]
     fn progress_is_honest_for_empty_and_partial_data() {

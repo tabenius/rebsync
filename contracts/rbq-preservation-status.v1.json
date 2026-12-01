@@ -1,0 +1,78 @@
+{
+  "contract": "rbq.preservation-status.v1",
+  "owner": "tabenius/rebsync",
+  "description": "Opt-in read-only local status projection for authorized operator hosts. Not a grant, backup operation, current mirror verification, or restore proof.",
+  "command": [
+    "rbq",
+    "--json",
+    "status",
+    "--operator-view"
+  ],
+  "source": "rbq-local",
+  "layer_order": [
+    "mneme",
+    "frog",
+    "agenda",
+    "git",
+    "hypomnema",
+    "binaries"
+  ],
+  "layer_states": [
+    "disabled",
+    "empty",
+    "incomplete",
+    "local-only",
+    "mirror-pending",
+    "mirror-recorded",
+    "unavailable"
+  ],
+  "mirror_states": [
+    "not-configured",
+    "unverified",
+    "recorded",
+    "unknown"
+  ],
+  "backup_configuration": [
+    "configured",
+    "not-configured",
+    "unknown"
+  ],
+  "restore_verification": [
+    "not-assessed"
+  ],
+  "stat_fields": [
+    "snapshots",
+    "logical_bytes",
+    "stored_chunks",
+    "stored_bytes",
+    "orphan_chunks",
+    "orphan_bytes",
+    "missing_chunks",
+    "missing_bytes"
+  ],
+  "stat_encoding": "unsigned u64 decimal string; stats null if any counter unavailable",
+  "exit_codes": {
+    "0": "no attention flagged, not proof of recoverability",
+    "2": "valid projection with attention; host must inspect status",
+    "other": "local command failure; do not forward raw stderr"
+  },
+  "required": [
+    "schema",
+    "source",
+    "observed_at",
+    "backup_configuration",
+    "coverage",
+    "needs_attention",
+    "restore_verification",
+    "layers"
+  ],
+  "layer_fields": [
+    "layer",
+    "enabled",
+    "state",
+    "mirror",
+    "stats",
+    "latest_snapshot_at"
+  ],
+  "authorization": "Host must authorize reads, associate source identity separately, and explicitly opt in to remote publication. No network upload or API route is added."
+}
