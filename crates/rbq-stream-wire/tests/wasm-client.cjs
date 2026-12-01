@@ -32,3 +32,33 @@ complete(trailing);
 assert.throws(() => trailing.accept_frame(3, Buffer.from("x")));
 assert.throws(() => trailing.finish());
 console.log("compiled WASM verifier: valid, truncated, wrong digest, trailing frame");
+
+function frame(kind, bytes) {
+  const head = Buffer.alloc(5);
+  head[0] = kind;
+  head.writeUInt32BE(bytes.length, 1);
+  return Buffer.concat([head, bytes]);
+}
+function fragmented(bytes, stride) {
+  return new ReadableStream({
+    start(controller) {
+      for (let i=0; i<bytes.length; i+=stride)
+        controller.enqueue(bytes.subarray(i,i+stride));
+      controller.close();
+    }
+  });
+}
+(async () => {
+  const { receiveRange, requestBytes } = await import("../web/host-stream.mjs");
+  const wasm = { WasmRangeVerifier, encode_request };
+  assert.deepEqual(Buffer.from(requestBytes(wasm,req)),framed);
+  const response = Buffer.concat([frame(2,header),frame(3,data.subarray(0,65536)),frame(3,data.subarray(65536)),frame(4,trailer)]);
+  for (const stride of [1,37,65537]) {
+    assert.deepEqual(Buffer.from(await receiveRange(fragmented(response,stride),wasm,req,digest)),data);
+  }
+  await assert.rejects(receiveRange(fragmented(response.subarray(0,-1),17),wasm,req,digest));
+  await assert.rejects(receiveRange(fragmented(Buffer.concat([response,Buffer.from([3])]),17),wasm,req,digest));
+  const oversized = Buffer.from([3,255,255,255,255]);
+  await assert.rejects(receiveRange(fragmented(oversized,2),wasm,req,digest));
+  console.log("host ReadableStream adapter: arbitrary frame boundaries, truncation and oversized headers");
+})().catch(err => { console.error(err); process.exitCode = 1; });

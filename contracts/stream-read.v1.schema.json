@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ragbaz:rbq:stream-read:v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "grant",
+    "offset",
+    "length"
+  ],
+  "properties": {
+    "schema": {
+      "const": "rbq.stream-read.v1"
+    },
+    "grant": {
+      "type": "string",
+      "minLength": 32,
+      "maxLength": 32,
+      "pattern": "^[a-f0-9]{32}$"
+    },
+    "offset": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "length": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 16777216
+    }
+  }
+}

@@ -77,3 +77,12 @@ The native IPC workflow seeds a disposable encrypted repository with Restic,
 then uses the actual RBQ CLI and Rustic worker to read an independently
 hashed subrange; it checks refusal for wrong digest, wrong grant, invalid
 range and pre-existing destinations. This test never uses real credentials.
+
+The browser host adapter is `crates/rbq-stream-wire/web/host-stream.mjs`.
+Its receiveRange function consumes a standard ReadableStream of bytes and
+the compiled WASM module. It handles arbitrary transport chunk boundaries,
+bounds frame allocations, rejects trailing/truncated bytes and only returns
+the verified range after EOF. The caller supplies an authenticated channel
+and cancellation/timeout policy. This is not a network server or a CORS
+configuration. No browser receives repository passwords. The Node test runs
+the actual compiled verifier through this adapter.
