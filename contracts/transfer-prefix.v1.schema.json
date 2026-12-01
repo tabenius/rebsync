@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ragbaz:rbq:transfer-prefix:v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "intent_id",
+    "prefix_chunks",
+    "prefix_bytes",
+    "prefix_sha256",
+    "complete"
+  ],
+  "properties": {
+    "schema": {
+      "const": "rbq.transfer-prefix.v1"
+    },
+    "intent_id": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "prefix_chunks": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 262144
+    },
+    "prefix_bytes": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 17592186044416
+    },
+    "prefix_sha256": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "complete": {
+      "type": "boolean"
+    }
+  }
+}
