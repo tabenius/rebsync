@@ -80,10 +80,15 @@ impl ReadSession {
     ) -> Result<Self> {
         policy.validate(reference.size())?;
         ensure!(source.domain() == reference.domain(), "wrong CAS domain");
-        let end = offset.checked_add(length).filter(|end| *end <= reference.size());
+        let end = offset
+            .checked_add(length)
+            .filter(|end| *end <= reference.size());
         let end = end.ok_or_else(|| anyhow::anyhow!("invalid range"))?;
         let bytes = source.read_chunk(reference)?;
-        ensure!(bytes.len() as u64 == reference.size(), "chunk size mismatch");
+        ensure!(
+            bytes.len() as u64 == reference.size(),
+            "chunk size mismatch"
+        );
         ensure!(
             format!("{:x}", Sha256::digest(&bytes)) == reference.sha256(),
             "chunk digest mismatch"
@@ -206,7 +211,10 @@ impl ChunkStage {
 
     pub fn commit(self, cas: &Cas<'_>) -> Result<ChunkPut> {
         ensure!(cas.domain() == self.expected.domain(), "wrong CAS domain");
-        ensure!(self.progress() == self.expected.size(), "short staged chunk");
+        ensure!(
+            self.progress() == self.expected.size(),
+            "short staged chunk"
+        );
         ensure!(
             format!("{:x}", Sha256::digest(&self.bytes)) == self.expected.sha256(),
             "staged chunk digest mismatch"
