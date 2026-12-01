@@ -2,6 +2,7 @@
 //! asserted an event, not whether the event is true or the chain is complete.
 //! Callers must pin trusted keys and a checkpoint independently.
 use crate::cas::ChunkRef;
+use crate::{ObjectKey, ObjectStorage, PutOutcome};
 use anyhow::{Result, ensure};
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
@@ -160,9 +161,168 @@ impl SignedReceipt {
     }
 }
 
+/// A small externally retained anchor to a specific signed receipt.
+/// This is not a complete retained-root checkpoint or a proof of latest head.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReceiptCheckpoint {
+    pub schema: String,
+    pub domain: String,
+    pub chain: String,
+    pub sequence: u64,
+    pub body_id: String,
+    pub signer: String,
+}
+
+const MAX_RECEIPT_BYTES: u64 = 8192;
+
+/// Per-chain immutable sequence slots over a trusted storage adapter.
+/// No global head lookup, deletion, key enrollment or witness service.
+/// Callers retain the expected previous checkpoint independently.
+pub struct ReceiptLog<'a> {
+    storage: &'a dyn ObjectStorage,
+    domain: String,
+    chain: String,
+    trusted: VerifyingKey,
+}
+
+impl<'a> ReceiptLog<'a> {
+    pub fn new(
+        storage: &'a dyn ObjectStorage,
+        domain: &str,
+        chain: &str,
+        trusted: VerifyingKey,
+    ) -> Result<Self> {
+        let zero = "0".repeat(64);
+        ChunkRef::new(domain, &zero, 1)?;
+        ChunkRef::new(chain, &zero, 1)?;
+        Ok(Self {
+            storage,
+            domain: domain.into(),
+            chain: chain.into(),
+            trusted,
+        })
+    }
+
+    fn key(&self, sequence: u64) -> Result<ObjectKey> {
+        ensure!(sequence <= 9_007_199_254_740_991, "sequence exceeds wire range");
+        Ok(ObjectKey::parse(&format!(
+            "cas/v1/domains/{}/receipts/{}/sequence/{sequence:020}.json",
+            self.domain, self.chain
+        ))?)
+    }
+
+    fn anchor(&self, entry: &SignedReceipt) -> Result<ReceiptCheckpoint> {
+        ensure!(entry.body.chain == self.chain, "wrong receipt chain");
+        Ok(ReceiptCheckpoint {
+            schema: "rbq.receipt-checkpoint.v1".into(),
+            domain: self.domain.clone(),
+            chain: self.chain.clone(),
+            sequence: entry.body.sequence,
+            body_id: entry.verify(&self.trusted)?,
+            signer: entry.signer.clone(),
+        })
+    }
+
+    pub fn load(&self, sequence: u64) -> Result<SignedReceipt> {
+        ensure!(self.storage.capabilities().range_reads, "range reads required");
+        let key = self.key(sequence)?;
+        let size = self.storage.head(&key)?.size;
+        ensure!((1..=MAX_RECEIPT_BYTES).contains(&size), "invalid receipt size");
+        let bytes = self.storage.get_range(&key, 0..size)?;
+        ensure!(bytes.len() as u64 == size, "invalid receipt range length");
+        let entry: SignedReceipt = serde_json::from_slice(&bytes)?;
+        ensure!(entry.body.sequence == sequence, "wrong sequence slot");
+        self.anchor(&entry)?;
+        Ok(entry)
+    }
+
+    /// Check that the exact externally pinned observation still exists.
+    /// Failure may mean deletion, corruption, replacement or unavailability.
+    pub fn verify_checkpoint(&self, expected: &ReceiptCheckpoint) -> Result<SignedReceipt> {
+        ensure!(
+            expected.schema == "rbq.receipt-checkpoint.v1"
+                && expected.domain == self.domain && expected.chain == self.chain,
+            "wrong checkpoint scope"
+        );
+        let entry = self.load(expected.sequence)?;
+        ensure!(self.anchor(&entry)? == *expected, "checkpoint mismatch");
+        Ok(entry)
+    }
+
+    /// Append exactly after a caller-supplied trusted anchor, or create
+    /// genesis when explicitly given None. The same signed entry is
+    /// idempotent, but a different winner at the sequence is a conflict.
+    /// Does not discover whether an independently newer tail exists.
+    pub fn append_after(
+        &self,
+        expected: Option<&ReceiptCheckpoint>,
+        entry: &SignedReceipt,
+    ) -> Result<ReceiptCheckpoint> {
+        let caps = self.storage.capabilities();
+        ensure!(caps.atomic_create_if_absent && caps.range_reads, "atomic create and ranges required");
+        let anchor = self.anchor(entry)?;
+        if let Some(expected) = expected {
+            let previous = self.verify_checkpoint(expected)?;
+            entry.verify_successor(&previous, &self.trusted)?;
+        } else {
+            ensure!(entry.body.sequence == 0 && entry.body.previous.is_none(), "genesis required");
+        }
+        let bytes = serde_json::to_vec(entry)?;
+        ensure!(bytes.len() as u64 <= MAX_RECEIPT_BYTES, "receipt exceeds size limit");
+        let key = self.key(entry.body.sequence)?;
+        match self.storage.put_if_absent(&key, &bytes)? {
+            PutOutcome::Created(_) | PutOutcome::AlreadyExists(_) => {}
+        }
+        let winner = self.load(entry.body.sequence)?;
+        ensure!(winner == *entry, "receipt slot conflict; no overwrite");
+        Ok(anchor)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "storage-object-store")]
+    #[test]
+    fn immutable_sequence_slots_and_external_anchor_detect_forks() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let storage = crate::FsObjectStorage::open(root.path())?;
+        let domain = "0123456789abcdef0123456789abcdef";
+        let chain = "1234567890abcdef1234567890abcdef";
+        let key = SigningKey::from_bytes(&[7; 32]);
+        let log = ReceiptLog::new(&storage, domain, chain, key.verifying_key())?;
+        let body = ReceiptBody {
+            schema: "rbq.substrate-receipt.v1".into(),
+            chain: chain.into(),
+            sequence: 0,
+            previous: None,
+            subject: "a".repeat(64),
+            evidence: "b".repeat(64),
+            event: Event::BlobVerified,
+            observed_ms: 10,
+        };
+        let first = SignedReceipt::sign(body.clone(), &key)?;
+        let anchor = log.append_after(None, &first)?;
+        assert_eq!(log.append_after(None, &first)?, anchor);
+        let mut next = body;
+        next.sequence = 1;
+        next.previous = Some(anchor.body_id.clone());
+        let second = SignedReceipt::sign(next.clone(), &key)?;
+        let second_anchor = log.append_after(Some(&anchor), &second)?;
+        assert_eq!(log.verify_checkpoint(&second_anchor)?, second);
+        next.evidence = "c".repeat(64);
+        let fork = SignedReceipt::sign(next, &key)?;
+        assert!(log.append_after(Some(&anchor), &fork).is_err());
+        assert_eq!(log.load(1)?, second);
+        // A raw backend administrator can still truncate or corrupt a chain.
+        // The independently retained anchor detects the missing entry.
+        storage.delete(&log.key(1)?)?;
+        assert!(log.verify_checkpoint(&second_anchor).is_err());
+        assert_eq!(log.verify_checkpoint(&anchor)?, first);
+        Ok(())
+    }
 
     #[test]
     fn signed_chain_detects_mutation_and_wrong_predecessor() -> Result<()> {
