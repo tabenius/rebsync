@@ -5,7 +5,6 @@ use crate::{
     process,
 };
 use anyhow::{Context, Result, bail};
-use fs2::FileExt;
 use serde::Serialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -85,7 +84,7 @@ fn lock(config: &Config, repo: &Repository) -> Result<File> {
         opts.mode(0o600);
     }
     let file = opts.open(path)?;
-    file.try_lock_exclusive()
+    file.try_lock()
         .context("another rbq owns this repository")?;
     let _ = config;
     Ok(file)

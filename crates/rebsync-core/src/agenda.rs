@@ -13,7 +13,6 @@
 
 use crate::{config::Config, journal::Journal, layer, process, storage::ObjectStorage, sync};
 use anyhow::{Context, Result, bail, ensure};
-use fs2::FileExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -141,7 +140,7 @@ pub fn export(config: &Config, dir: &Path) -> Result<(Value, Vec<String>)> {
         std::fs::copy(source.join(name), &target).with_context(|| format!("copy {name}"))?;
     }
     if let Some(lock) = &lock {
-        let _ = FileExt::unlock(lock);
+        let _ = lock.unlock();
     }
     // Verify the private copy, not the live directory.
     check_edition(dir, config.agenda.require_ready)

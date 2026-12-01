@@ -623,7 +623,6 @@ mod tests {
 /// Exclusive per-layer lock: publish and prune never interleave locally.
 /// (Peers are separate stores; pruning never reaches them.)
 pub fn lock(config: &Config, layer: &str) -> Result<File> {
-    use fs2::FileExt;
     let state = sync::state_dir(config)?;
     let file = std::fs::OpenOptions::new()
         .create(true)
@@ -631,7 +630,7 @@ pub fn lock(config: &Config, layer: &str) -> Result<File> {
         .write(true)
         .open(state.join(format!("{layer}.lock")))?;
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
-    while file.try_lock_exclusive().is_err() {
+    while file.try_lock().is_err() {
         ensure!(
             std::time::Instant::now() < deadline,
             "another rbq is publishing or pruning the {layer} layer"
