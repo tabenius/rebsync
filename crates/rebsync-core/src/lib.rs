@@ -20,9 +20,9 @@ pub mod journal;
 pub mod layer;
 pub mod migration;
 pub mod mneme;
-pub mod pack;
 #[cfg(feature = "peer-transport")]
 pub mod overlay;
+pub mod pack;
 pub mod peer;
 pub mod phone;
 pub mod placement;
