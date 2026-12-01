@@ -40,7 +40,10 @@ fn relative(root: &Path, path: &Path) -> Result<String> {
         parts.push(part);
     }
     let path = parts.join("/");
-    ensure!(!path.is_empty() && path.len() <= MAX_PATH_BYTES, "invalid path length");
+    ensure!(
+        !path.is_empty() && path.len() <= MAX_PATH_BYTES,
+        "invalid path length"
+    );
     Ok(path)
 }
 
@@ -48,11 +51,17 @@ impl Inventory {
     /// Capture independently before backup or after restoration. Source and
     /// ancestors must be trusted and stable; do not capture a live database.
     pub fn capture(root: &Path) -> Result<Self> {
-        ensure!(std::fs::symlink_metadata(root)?.is_dir(), "expected real root directory");
+        ensure!(
+            std::fs::symlink_metadata(root)?.is_dir(),
+            "expected real root directory"
+        );
         let mut entries = BTreeMap::new();
         for entry in walkdir::WalkDir::new(root).min_depth(1).follow_links(false) {
             let entry = entry?;
-            ensure!(entries.len() < MAX_ENTRIES, "inventory entry limit exceeded");
+            ensure!(
+                entries.len() < MAX_ENTRIES,
+                "inventory entry limit exceeded"
+            );
             let path = relative(root, entry.path())?;
             let ty = entry.file_type();
             let record = if ty.is_dir() {
@@ -71,31 +80,50 @@ impl Inventory {
                     size = size.checked_add(n as u64).context("size overflow")?;
                     hash.update(&buffer[..n]);
                 }
-                Entry::File { size, sha256: format!("{:x}", hash.finalize()) }
+                Entry::File {
+                    size,
+                    sha256: format!("{:x}", hash.finalize()),
+                }
             };
-            ensure!(entries.insert(path, record).is_none(), "duplicate inventory path");
+            ensure!(
+                entries.insert(path, record).is_none(),
+                "duplicate inventory path"
+            );
         }
-        let inventory = Self { schema: "rbq.recovery-inventory.v1".into(), entries };
+        let inventory = Self {
+            schema: "rbq.recovery-inventory.v1".into(),
+            entries,
+        };
         inventory.digest()?;
         Ok(inventory)
     }
 
     /// Canonical identity independent of JSON order and platform separators.
     pub fn digest(&self) -> Result<String> {
-        ensure!(self.schema == "rbq.recovery-inventory.v1", "unknown inventory profile");
+        ensure!(
+            self.schema == "rbq.recovery-inventory.v1",
+            "unknown inventory profile"
+        );
         ensure!(self.entries.len() <= MAX_ENTRIES, "too many entries");
         let mut hash = Sha256::new();
         hash.update(b"rbq.recovery-inventory.v1\0");
         hash.update((self.entries.len() as u64).to_be_bytes());
         for (path, entry) in &self.entries {
             ensure!(
-                !path.is_empty() && path.len() <= MAX_PATH_BYTES
-                    && !path.contains('\\') && !path.chars().any(char::is_control)
-                    && path.split('/').all(|p| !p.is_empty() && p != "." && p != ".."),
+                !path.is_empty()
+                    && path.len() <= MAX_PATH_BYTES
+                    && !path.contains('\\')
+                    && !path.chars().any(char::is_control)
+                    && path
+                        .split('/')
+                        .all(|p| !p.is_empty() && p != "." && p != ".."),
                 "invalid inventory path"
             );
             if let Some((parent, _)) = path.rsplit_once('/') {
-                ensure!(self.entries.get(parent) == Some(&Entry::Directory), "missing parent");
+                ensure!(
+                    self.entries.get(parent) == Some(&Entry::Directory),
+                    "missing parent"
+                );
             }
             hash.update((path.len() as u64).to_be_bytes());
             hash.update(path.as_bytes());
@@ -103,7 +131,10 @@ impl Inventory {
                 Entry::Directory => hash.update([0]),
                 Entry::File { size, sha256 } => {
                     validate_snapshot_id(sha256)?;
-                    ensure!(*size <= 9_007_199_254_740_991, "file size exceeds wire range");
+                    ensure!(
+                        *size <= 9_007_199_254_740_991,
+                        "file size exceeds wire range"
+                    );
                     hash.update([1]);
                     hash.update(size.to_be_bytes());
                     hash.update(sha256.as_bytes());
@@ -141,21 +172,45 @@ pub fn compare(
     validate_snapshot_id(snapshot_id)?;
     ensure!(
         repository.len() == 32
-            && repository.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')),
+            && repository
+                .bytes()
+                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')),
         "invalid opaque repository ID"
     );
     let expected_sha256 = expected.digest()?;
     let restored_sha256 = restored.digest()?;
-    let missing = expected.entries.keys().filter(|p| !restored.entries.contains_key(*p)).count() as u64;
-    let extra = restored.entries.keys().filter(|p| !expected.entries.contains_key(*p)).count() as u64;
-    let changed = expected.entries.iter()
-        .filter(|(p, entry)| restored.entries.get(*p).is_some_and(|actual| actual != *entry))
+    let missing = expected
+        .entries
+        .keys()
+        .filter(|p| !restored.entries.contains_key(*p))
+        .count() as u64;
+    let extra = restored
+        .entries
+        .keys()
+        .filter(|p| !expected.entries.contains_key(*p))
+        .count() as u64;
+    let changed = expected
+        .entries
+        .iter()
+        .filter(|(p, entry)| {
+            restored
+                .entries
+                .get(*p)
+                .is_some_and(|actual| actual != *entry)
+        })
         .count() as u64;
     let matched = missing == 0 && extra == 0 && changed == 0 && expected_sha256 == restored_sha256;
     Ok(RecoveryComparison {
         schema: "rbq.recovery-comparison.v1".into(),
-        engine, snapshot_id: snapshot_id.into(), repository: repository.into(),
-        expected_sha256, restored_sha256, missing, extra, changed, matched,
+        engine,
+        snapshot_id: snapshot_id.into(),
+        repository: repository.into(),
+        expected_sha256,
+        restored_sha256,
+        missing,
+        extra,
+        changed,
+        matched,
     })
 }
 
@@ -171,14 +226,29 @@ mod tests {
         std::fs::write(source.join("changed"), b"before")?;
         std::fs::write(source.join("missing"), b"data")?;
         let expected = Inventory::capture(&source)?;
-        let same = compare(&expected, &expected, EngineKind::ResticCli, &"1".repeat(32), &"a".repeat(64))?;
+        let same = compare(
+            &expected,
+            &expected,
+            EngineKind::ResticCli,
+            &"1".repeat(32),
+            &"a".repeat(64),
+        )?;
         assert!(same.matched);
         std::fs::remove_file(source.join("missing"))?;
         std::fs::write(source.join("changed"), b"after!")?;
         std::fs::write(source.join("extra"), b"data")?;
         let actual = Inventory::capture(&source)?;
-        let different = compare(&expected, &actual, EngineKind::RusticNative, &"1".repeat(32), &"a".repeat(64))?;
-        assert_eq!((different.missing, different.extra, different.changed), (1, 1, 1));
+        let different = compare(
+            &expected,
+            &actual,
+            EngineKind::RusticNative,
+            &"1".repeat(32),
+            &"a".repeat(64),
+        )?;
+        assert_eq!(
+            (different.missing, different.extra, different.changed),
+            (1, 1, 1)
+        );
         assert!(!different.matched);
         Ok(())
     }
