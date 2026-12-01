@@ -36,6 +36,7 @@ pub mod process;
 pub mod rbq_contract;
 pub mod receipt;
 pub mod recovery;
+pub mod repo_registry;
 #[cfg(feature = "peer-http")]
 pub mod repository;
 #[cfg(feature = "peer-http")]

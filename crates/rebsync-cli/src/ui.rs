@@ -159,7 +159,7 @@ pub fn styles() -> clap::builder::styling::Styles {
         .context(style(blue))
 }
 
-fn sanitize(text: &str) -> String {
+pub(crate) fn sanitize(text: &str) -> String {
     text.chars()
         .filter(|character| !character.is_control() || matches!(character, '\n' | '\t'))
         .collect()

@@ -394,6 +394,53 @@ and bandwidth to repeat syncs. It is a correctness-first interim policy until
 a sound verified-inventory/attestation protocol is designed and independently
 tested. No remote transfer status alone establishes owner-level recoverability.
 
+## Repository discovery and Git pulls
+
+`rbq repo` (also `rebsync repo`) discovers Git checkouts from one or more
+`--source` options shared by `list` and `pull`:
+
+- `frog` (the default) reads the model-backed Frog registry with
+  `frog --json repo list`, then resolves each repository with
+  `frog --json whereis`. Frog's configured model server and box-local
+  projection own identity and paths; no legacy coordination database is read.
+- `dir:PATH` walks `PATH` for directories holding `.git` (including worktree
+  files), up to `--max-depth` (default 6). Symbolic links and the insides of
+  checkouts are not walked. `--exclude NAME_OR_PATH` (repeatable) skips a
+  directory name or a path. Frog is not needed for directory-only discovery.
+
+A checkout reported by several sources is listed once, keeping its Frog
+`repo_key`, with every reporting source in `sources`. When a source fails,
+the others still answer: the report lists the error under `sources` and the
+exit status is `2`. If every source fails, discovery is an error (exit `1`).
+`s3:`, `peer:`, `node:` and `sink:` sources are reserved and rejected for now.
+
+```bash
+rbq repo list --json
+rbq repo discover                       # alias for list
+rbq repo pull rebsync mneme              # names or Frog repo keys
+rbq repo pull --all --dry-run            # inspect without fetching
+rbq repo pull --all                      # every available local checkout
+rbq repo list --source frog --source dir:/srv/ragbaz/src
+rbq repo pull --source dir:/srv/ragbaz/src --exclude vendor --all --dry-run
+rbq repo pull-all --json                 # equivalent batch command
+rbq repo --frog-workspace local pull-all --timeout-seconds 120
+```
+
+Each selected checkout's **current branch** is pulled from its configured
+upstream with `git pull --ff-only --no-rebase --no-autostash`. Dirty worktrees,
+detached HEADs, branches without upstreams and in-progress Git operations are
+reported as skipped. Divergence and remote failures are reported per repository;
+processing continues through the whole selection. Duplicate local paths are
+pulled once. Repositories unavailable on this box remain visible in the report.
+Exit status is `0` for success, `2` when any checkout failed or was skipped, and
+`1` for discovery/selection errors. A dry run checks eligibility but cannot predict
+remote divergence without fetching.
+
+`--frog-binary PATH` (or `RBQ_FROG_BINARY`) selects the Frog executable.
+`--timeout-seconds` bounds each subprocess. These commands work without storage
+features or backup configuration. Normal preservation scans retain their
+configured filesystem roots.
+
 ## Owner schemas and migrations
 
 Frog, Mneme and Daily Agenda own their data formats and migration logic.

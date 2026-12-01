@@ -8,6 +8,7 @@ use std::{
 mod artifacts_cli;
 mod completions;
 mod dash_cli;
+mod repos_cli;
 mod repository_cli;
 mod stream_cli;
 mod ui;
@@ -123,6 +124,9 @@ enum CompletionAction {
 }
 #[derive(Subcommand)]
 enum Action {
+    /// Discover local Git repositories (Frog, directories) and pull their current branches.
+    #[command(alias = "repos")]
+    Repo(repos_cli::RepoArgs),
     /// Read a granted snapshot range through an owner-launched local worker.
     StreamRead(stream_cli::StreamArgs),
     /// Plan an evacuation from a private, explicitly classified inventory. No transfer.
@@ -2721,6 +2725,9 @@ fn entry() -> Result<i32> {
     if let Some(Action::Repository(args)) = &cli.command {
         return repository_cli::run(args);
     }
+    if let Some(Action::Repo(args)) = &cli.command {
+        return repos_cli::run(args, cli.json, cli.dry_run);
+    }
     if let Some(Action::Artifacts(args)) = &cli.command {
         return artifacts_cli::run(args);
     }
@@ -2791,6 +2798,7 @@ fn entry() -> Result<i32> {
         Some(Action::Repository(_)) => {
             unreachable!("repository actions return before config loading")
         }
+        Some(Action::Repo(_)) => unreachable!("repo actions return before config loading"),
         Some(Action::Artifacts(_)) => unreachable!("artifact actions return before config loading"),
         Some(Action::Dash(_)) => unreachable!("dash actions return before config loading"),
         Some(Action::Config { .. }) => {
