@@ -1,0 +1,41 @@
+name: Arch-none component pilot
+on:
+  pull_request:
+    paths:
+      - 'crates/rebsync-core/**'
+      - 'evaluations/arch-none/**'
+      - '.github/workflows/arch-none.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'crates/rebsync-core/**'
+      - 'evaluations/arch-none/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pilot:
+    # rebsync-core as a component importing only ragbaz:host, run under
+    # wasmtime with the null host and under Node with the JavaScript host.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: bytecodealliance/actions/wasm-tools/setup@v1
+      - uses: bytecodealliance/actions/wasmtime/setup@v1
+      - run: cargo install --locked wac-cli@0.12.0
+      - name: Build the null host at the vendored ragbaz-unit-core commit
+        run: |
+          commit=$(python3 -c "import json;print(json.load(open('evaluations/arch-none/VENDOR.lock.json'))['commit'])")
+          git clone --quiet https://github.com/tabenius/ragbaz-unit-core "$RUNNER_TEMP/unit-core"
+          git -C "$RUNNER_TEMP/unit-core" checkout --quiet "$commit"
+          cargo build --release --target wasm32-unknown-unknown --manifest-path "$RUNNER_TEMP/unit-core/hosts/null/Cargo.toml"
+          wasm-tools component new "$RUNNER_TEMP/unit-core/hosts/null/target/wasm32-unknown-unknown/release/ragbaz_null_host.wasm" -o "$RUNNER_TEMP/null-host.wasm"
+      - run: npm install --prefix "$RUNNER_TEMP/jco" --no-audit --no-fund @bytecodealliance/jco@1.43.0
+      - run: evaluations/arch-none/run.sh
+        env:
+          OUT: ${{ runner.temp }}/arch-none
+          NULL_HOST: ${{ runner.temp }}/null-host.wasm
+          JCO: ${{ runner.temp }}/jco/node_modules/.bin/jco

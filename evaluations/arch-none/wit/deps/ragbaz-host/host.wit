@@ -1,0 +1,138 @@
+/// Host capabilities a portable ragbaz component may import.
+///
+/// A component built for any target (including wasm32-unknown-unknown, with
+/// no WASI imports) reaches the outside world only through these interfaces.
+/// Hosts implement them natively, over WASI, over JavaScript, or not at all:
+/// the null host answers every call with `unavailable`.
+///
+/// Rule: a missing capability is reported, never faked. No host may return
+/// predictable "random" bytes, an invented machine id, or a made-up time.
+package ragbaz:host@0.1.0;
+
+interface types {
+    /// Why a capability call did not produce a result.
+    variant host-error {
+        /// This host does not provide the capability at all.
+        unavailable(string),
+        /// The capability exists, but policy refuses this caller or request.
+        denied(string),
+        /// The capability exists, but its backend is unreachable now; retry later.
+        disconnected(string),
+        /// The request is malformed: bad key, range, size or URL.
+        invalid(string),
+        /// The backend failed or answered with something unusable.
+        failed(string),
+    }
+}
+
+/// What this host offers, so a component can choose a path before calling.
+interface capabilities {
+    record offered {
+        entropy: bool,
+        wall-clock: bool,
+        monotonic-clock: bool,
+        object-store: bool,
+        http: bool,
+        identity: bool,
+    }
+
+    query: func() -> offered;
+}
+
+interface entropy {
+    use types.{host-error};
+
+    /// Cryptographically secure random bytes, 1..=4096 per call.
+    secure-bytes: func(len: u32) -> result<list<u8>, host-error>;
+}
+
+interface clock {
+    use types.{host-error};
+
+    /// Wall-clock time as UTC Unix milliseconds.
+    now-ms: func() -> result<s64, host-error>;
+    /// Monotonic nanoseconds from an arbitrary, fixed origin.
+    monotonic-ns: func() -> result<u64, host-error>;
+}
+
+/// Flat object storage with raw string keys, shaped like rebsync's
+/// `ObjectStorage`. Absence is `none`/`false`, not an error.
+interface object-store {
+    use types.{host-error};
+
+    record object-meta {
+        key: string,
+        size: u64,
+    }
+
+    /// What the backend actually promises; never claim more than it can show.
+    record store-capabilities {
+        atomic-create-if-absent: bool,
+        range-reads: bool,
+        durable-publication: bool,
+    }
+
+    capabilities: func() -> result<store-capabilities, host-error>;
+    /// Create or replace.
+    put: func(key: string, data: list<u8>) -> result<object-meta, host-error>;
+    /// Create only when absent. `true` when created; otherwise the existing object.
+    put-if-absent: func(key: string, data: list<u8>) -> result<tuple<bool, object-meta>, host-error>;
+    get: func(key: string) -> result<option<list<u8>>, host-error>;
+    /// Bytes `start..end`, clamped to the object; `invalid` when empty or past the end.
+    get-range: func(key: string, start: u64, end: u64) -> result<option<list<u8>>, host-error>;
+    head: func(key: string) -> result<option<object-meta>, host-error>;
+    /// Raw prefix listing sorted by key; `limit` 0 means no explicit limit.
+    list-prefix: func(prefix: string, limit: u32) -> result<list<object-meta>, host-error>;
+    /// `true` when an object was removed.
+    delete: func(key: string) -> result<bool, host-error>;
+}
+
+/// One bounded HTTP exchange. Redirects are not followed; credentials stay
+/// with the host's policy, which may deny any request.
+interface http {
+    use types.{host-error};
+
+    record request {
+        method: string,
+        url: string,
+        headers: list<tuple<string, string>>,
+        body: option<list<u8>>,
+        timeout-ms: u32,
+        max-response-bytes: u32,
+    }
+
+    record response {
+        status: u16,
+        headers: list<tuple<string, string>>,
+        body: list<u8>,
+    }
+
+    fetch: func(request: request) -> result<response, host-error>;
+}
+
+interface identity {
+    use types.{host-error};
+
+    /// A stable id for this machine or installation, if the host has one.
+    machine-id: func() -> result<string, host-error>;
+}
+
+/// Everything a portable component may import; import only what you use.
+world guest {
+    import capabilities;
+    import entropy;
+    import clock;
+    import object-store;
+    import http;
+    import identity;
+}
+
+/// A host implemented as a component, such as the null host.
+world provider {
+    export capabilities;
+    export entropy;
+    export clock;
+    export object-store;
+    export http;
+    export identity;
+}

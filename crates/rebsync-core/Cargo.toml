@@ -29,6 +29,9 @@ getrandom = "0.2"
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
-# Browser wasm has no OS entropy source; route getrandom through JS crypto.
+# wasm32-unknown-unknown has no OS entropy. "custom" keeps the crate free of
+# JS glue, so an arch-none component can route entropy to ragbaz:host (see
+# evaluations/arch-none). A wasm-bindgen app enables getrandom/js itself;
+# that backend takes precedence.
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
-getrandom = { version = "0.2", features = ["js"] }
+getrandom = { version = "0.2", features = ["custom"] }

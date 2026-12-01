@@ -1,0 +1,14 @@
+package rbq:arch-none@0.1.0;
+
+/// rebsync-core as an arch-none component: no WASI, only ragbaz:host.
+world pilot {
+    import ragbaz:host/capabilities@0.1.0;
+    import ragbaz:host/entropy@0.1.0;
+    import ragbaz:host/object-store@0.1.0;
+
+    /// Store bytes in a CAS domain (32 lowercase hex) over the host's object
+    /// store, read them back verified, and return the chunk key.
+    export cas-roundtrip: func(domain: string, data: list<u8>) -> result<string, string>;
+    /// 16 random bytes as hex, through getrandom's custom backend.
+    export nonce: func() -> result<string, string>;
+}

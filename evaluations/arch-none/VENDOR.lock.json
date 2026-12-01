@@ -1,0 +1,16 @@
+{
+  "source": "https://github.com/tabenius/ragbaz-unit-core",
+  "commit": "70eff1d9c1e4aa3ca77f8f5eb3552cd01b8534f7",
+  "files": [
+    {
+      "path": "wit/deps/ragbaz-host/host.wit",
+      "upstream": "wit/host.wit",
+      "sha256": "4ad27855759113d761019bcda8260470f78758b7c72c1c0ad4340b6ea37cb065"
+    },
+    {
+      "path": "vendor/ragbaz-host/host.mjs",
+      "upstream": "hosts/js/host.mjs",
+      "sha256": "bfdb13eb2478ed4c3fb38b6f2c47ec229cf1e6d625564198eab3678517abed16"
+    }
+  ]
+}

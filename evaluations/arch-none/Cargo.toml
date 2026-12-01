@@ -1,0 +1,16 @@
+[package]
+name = "rbq-arch-none"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Built on its own for wasm32-unknown-unknown; see README.md.
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+rebsync-core = { path = "../../crates/rebsync-core" }
+wit-bindgen = "=0.56.0"
+getrandom = { version = "0.2", features = ["custom"] }
