@@ -34,11 +34,24 @@ pub struct StreamArgs {
 }
 
 pub fn run(args: &StreamArgs) -> Result<i32> {
-    ensure!(args.worker.is_absolute() && args.worker.is_file(), "absolute trusted worker required");
-    ensure!(args.grant_file.is_absolute() && args.grant_file.is_file(), "absolute grant file required");
-    ensure!((1..=600).contains(&args.timeout_seconds), "timeout outside 1..600 seconds");
     ensure!(
-        args.sha256.len() == 64 && args.sha256.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')),
+        args.worker.is_absolute() && args.worker.is_file(),
+        "absolute trusted worker required"
+    );
+    ensure!(
+        args.grant_file.is_absolute() && args.grant_file.is_file(),
+        "absolute grant file required"
+    );
+    ensure!(
+        (1..=600).contains(&args.timeout_seconds),
+        "timeout outside 1..600 seconds"
+    );
+    ensure!(
+        args.sha256.len() == 64
+            && args
+                .sha256
+                .bytes()
+                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')),
         "independent lowercase SHA-256 required"
     );
     let req = Request {
@@ -49,11 +62,18 @@ pub fn run(args: &StreamArgs) -> Result<i32> {
     };
     req.validate()?;
     ensure!(!args.into.exists(), "destination exists");
-    let parent = args.into.parent().filter(|p| !p.as_os_str().is_empty())
+    let parent = args
+        .into
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| std::path::Path::new("."));
     let stage = tempfile::NamedTempFile::new_in(parent)?;
     let mut command = Command::new(&args.worker);
-    command.arg(&args.grant_file).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+    command
+        .arg(&args.grant_file)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
@@ -85,14 +105,18 @@ pub fn run(args: &StreamArgs) -> Result<i32> {
     let status = child.wait_timeout(timeout);
     let remaining = timeout.saturating_sub(started.elapsed());
     let result = match status {
-        Ok(Some(status)) if status.success() => rx.recv_timeout(remaining).context("stream did not finish in time"),
+        Ok(Some(status)) if status.success() => rx
+            .recv_timeout(remaining)
+            .context("stream did not finish in time"),
         _ => Err(anyhow::anyhow!("stream worker failed or timed out")),
     };
     if result.is_err() {
         #[cfg(unix)]
         {
             // Fixed utility and numeric PID only; do not invoke a shell.
-            let _ = Command::new("kill").args(["-KILL", "--", &format!("-{}", child.id())]).status();
+            let _ = Command::new("kill")
+                .args(["-KILL", "--", &format!("-{}", child.id())])
+                .status();
         }
         let _ = child.kill();
         let _ = child.wait();
@@ -101,8 +125,11 @@ pub fn run(args: &StreamArgs) -> Result<i32> {
         return result.map(|_| 0);
     }
     let (stage, report) = result??;
-    task.join().map_err(|_| anyhow::anyhow!("stream I/O thread panicked"))?;
-    stage.persist_noclobber(&args.into).context("publish verified range")?;
+    task.join()
+        .map_err(|_| anyhow::anyhow!("stream I/O thread panicked"))?;
+    stage
+        .persist_noclobber(&args.into)
+        .context("publish verified range")?;
     println!("{}", serde_json::to_string_pretty(&report)?);
     Ok(0)
 }
