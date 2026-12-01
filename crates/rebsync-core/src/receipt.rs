@@ -303,11 +303,9 @@ impl<'a> ReceiptLog<'a> {
 mod tests {
     use super::*;
 
-    #[cfg(feature = "storage-object-store")]
     #[test]
     fn immutable_sequence_slots_and_external_anchor_detect_forks() -> Result<()> {
-        let root = tempfile::tempdir()?;
-        let storage = crate::FsObjectStorage::open(root.path())?;
+        let storage = crate::storage::MemoryObjectStorage::new();
         let domain = "0123456789abcdef0123456789abcdef";
         let chain = "1234567890abcdef1234567890abcdef";
         let key = SigningKey::from_bytes(&[7; 32]);

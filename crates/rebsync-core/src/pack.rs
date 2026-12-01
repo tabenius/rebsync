@@ -219,11 +219,10 @@ pub fn publish(
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(feature = "storage-object-store")]
     #[test]
     fn immutable_pack_roundtrip_preserves_loose_chunks() -> Result<()> {
         let dir = tempfile::tempdir()?;
-        let store = crate::FsObjectStorage::open(dir.path().join("store"))?;
+        let store = crate::storage::MemoryObjectStorage::new();
         let domain = "0123456789abcdef0123456789abcdef";
         let store_id = "1234567890abcdef1234567890abcdef";
         let cas = Cas::new(&store, domain)?;

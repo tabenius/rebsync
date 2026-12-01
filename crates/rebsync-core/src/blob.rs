@@ -270,11 +270,10 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(feature = "storage-object-store")]
     #[test]
     fn roundtrip_rechunk_corruption_and_no_clobber() -> Result<()> {
         let root = tempfile::tempdir()?;
-        let storage = crate::FsObjectStorage::open(root.path().join("store"))?;
+        let storage = crate::storage::MemoryObjectStorage::new();
         let cas = Cas::new(&storage, DOMAIN)?;
         let data = b"hello world";
         let a = ingest(&cas, &data[..], 5)?;

@@ -220,6 +220,133 @@ pub trait ObjectStorage: Send + Sync {
     }
 }
 
+/// Portable in-memory object store for wasm hosts, tests and staging.
+/// Atomic and ranged; it never claims durable publication.
+#[derive(Default)]
+pub struct MemoryObjectStorage {
+    objects: std::sync::Mutex<std::collections::BTreeMap<String, Vec<u8>>>,
+    weak: bool,
+}
+
+impl MemoryObjectStorage {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Model a backend without atomic create-if-absent, like the filesystem
+    /// store on media without hard links.
+    pub fn without_atomic_create(mut self) -> Self {
+        self.weak = true;
+        self
+    }
+
+    fn objects(
+        &self,
+    ) -> Result<std::sync::MutexGuard<'_, std::collections::BTreeMap<String, Vec<u8>>>, StorageError>
+    {
+        self.objects
+            .lock()
+            .map_err(|_| StorageError::Unavailable("memory store lock poisoned".into()))
+    }
+
+    fn meta(key: &str, bytes: &[u8]) -> ObjectMeta {
+        ObjectMeta {
+            key: key.to_owned(),
+            size: bytes.len() as u64,
+            last_modified: None,
+            etag: None,
+        }
+    }
+}
+
+impl ObjectStorage for MemoryObjectStorage {
+    fn capabilities(&self) -> StorageCapabilities {
+        StorageCapabilities {
+            atomic_create_if_absent: !self.weak,
+            owner_only_permissions: true,
+            durable_publication: false,
+            range_reads: true,
+            raw_prefix_listing: true,
+            max_key_bytes: MAX_KEY_BYTES,
+        }
+    }
+
+    fn put(&self, key: &ObjectKey, data: &[u8]) -> Result<ObjectMeta, StorageError> {
+        self.objects()?
+            .insert(key.as_str().to_owned(), data.to_vec());
+        Ok(Self::meta(key.as_str(), data))
+    }
+
+    fn put_if_absent(&self, key: &ObjectKey, data: &[u8]) -> Result<PutOutcome, StorageError> {
+        let mut objects = self.objects()?;
+        Ok(match objects.get(key.as_str()) {
+            Some(existing) => PutOutcome::AlreadyExists(Self::meta(key.as_str(), existing)),
+            None => {
+                objects.insert(key.as_str().to_owned(), data.to_vec());
+                PutOutcome::Created(Self::meta(key.as_str(), data))
+            }
+        })
+    }
+
+    fn get(&self, key: &ObjectKey) -> Result<Vec<u8>, StorageError> {
+        self.objects()?
+            .get(key.as_str())
+            .cloned()
+            .ok_or_else(|| StorageError::NotFound(key.as_str().to_owned()))
+    }
+
+    fn get_range(&self, key: &ObjectKey, range: Range<u64>) -> Result<Vec<u8>, StorageError> {
+        if range.start >= range.end {
+            return Err(StorageError::InvalidKey(format!(
+                "empty or inverted range {}..{}",
+                range.start, range.end
+            )));
+        }
+        let objects = self.objects()?;
+        let bytes = objects
+            .get(key.as_str())
+            .ok_or_else(|| StorageError::NotFound(key.as_str().to_owned()))?;
+        let len = bytes.len() as u64;
+        if range.start >= len {
+            return Err(StorageError::Backend(format!(
+                "range {}..{} starts beyond {len} bytes of {}",
+                range.start,
+                range.end,
+                key.as_str()
+            )));
+        }
+        Ok(bytes[range.start as usize..range.end.min(len) as usize].to_vec())
+    }
+
+    fn head(&self, key: &ObjectKey) -> Result<ObjectMeta, StorageError> {
+        self.objects()?
+            .get(key.as_str())
+            .map(|bytes| Self::meta(key.as_str(), bytes))
+            .ok_or_else(|| StorageError::NotFound(key.as_str().to_owned()))
+    }
+
+    fn list_prefix(&self, prefix: &str, limit: usize) -> Result<Vec<ObjectMeta>, StorageError> {
+        validate_prefix(prefix)?;
+        let objects = self.objects()?;
+        let found = objects
+            .range(prefix.to_owned()..)
+            .take_while(|(key, _)| key.starts_with(prefix))
+            .map(|(key, bytes)| Self::meta(key, bytes));
+        Ok(if limit > 0 {
+            found.take(limit).collect()
+        } else {
+            found.collect()
+        })
+    }
+
+    fn delete(&self, key: &ObjectKey) -> Result<(), StorageError> {
+        self.objects()?
+            .remove(key.as_str())
+            .map(|_| ())
+            .ok_or_else(|| StorageError::NotFound(key.as_str().to_owned()))
+    }
+}
+
 #[cfg(feature = "storage-object-store")]
 mod object_store_fs {
     use super::*;

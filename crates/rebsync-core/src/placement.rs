@@ -131,11 +131,9 @@ mod tests {
         assert!(p.resolve(DOMAIN, STORE).is_err());
     }
 
-    #[cfg(feature = "storage-object-store")]
     #[test]
     fn raw_pack_slice_and_loose_object_share_identity() -> Result<()> {
-        let tmp = tempfile::tempdir()?;
-        let storage = crate::FsObjectStorage::open(tmp.path())?;
+        let storage = crate::storage::MemoryObjectStorage::new();
         let mut p = placement();
         let (key, _, _) = p.resolve(DOMAIN, STORE)?;
         storage.put(&key, b"xxhelloyy")?;

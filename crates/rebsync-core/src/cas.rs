@@ -354,11 +354,9 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(feature = "storage-object-store")]
     #[test]
     fn reuse_is_domain_scoped_and_corrupt_bytes_are_never_reused() -> Result<()> {
-        let root = tempfile::tempdir().unwrap();
-        let storage = crate::FsObjectStorage::open(root.path())?;
+        let storage = crate::storage::MemoryObjectStorage::new();
         let first = Cas::new(&storage, DOMAIN)?;
         let second = Cas::new(&storage, "ffffffffffffffffffffffffffffffff")?;
         let written = first.put(b"hello")?;
@@ -389,11 +387,9 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(feature = "storage-object-store")]
     #[test]
     fn weak_backend_cannot_publish_shared_chunks() -> Result<()> {
-        let root = tempfile::tempdir().unwrap();
-        let storage = crate::FsObjectStorage::open(root.path())?.without_hard_links();
+        let storage = crate::storage::MemoryObjectStorage::new().without_atomic_create();
         let cas = Cas::new(&storage, DOMAIN)?;
         assert!(matches!(
             cas.put(b"hello"),

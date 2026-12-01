@@ -243,12 +243,11 @@ mod tests {
     const DESTINATION: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     const SESSION: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
-    #[cfg(feature = "storage-object-store")]
     #[test]
     fn interrupted_exact_transfer_revalidates_prefix_and_reuses_chunks() -> Result<()> {
         let root = tempfile::tempdir()?;
-        let source = crate::FsObjectStorage::open(root.path().join("source"))?;
-        let target = crate::FsObjectStorage::open(root.path().join("target"))?;
+        let source = crate::storage::MemoryObjectStorage::new();
+        let target = crate::storage::MemoryObjectStorage::new();
         let source = Cas::new(&source, DOMAIN)?;
         let target_cas = Cas::new(&target, DOMAIN)?;
         let recipe = crate::blob::ingest(&source, &b"hello world"[..], 5)?;
