@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ragbaz:rbq:recovery-comparison:v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "engine",
+    "snapshot_id",
+    "repository",
+    "expected_sha256",
+    "restored_sha256",
+    "missing",
+    "extra",
+    "changed",
+    "matched"
+  ],
+  "properties": {
+    "schema": {
+      "const": "rbq.recovery-comparison.v1"
+    },
+    "engine": {
+      "enum": [
+        "rustic_native",
+        "restic_cli"
+      ]
+    },
+    "snapshot_id": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "repository": {
+      "type": "string",
+      "minLength": 32,
+      "maxLength": 32,
+      "pattern": "^[a-f0-9]{32}$"
+    },
+    "expected_sha256": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "restored_sha256": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "missing": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000
+    },
+    "extra": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000
+    },
+    "changed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000
+    },
+    "matched": {
+      "type": "boolean"
+    }
+  }
+}

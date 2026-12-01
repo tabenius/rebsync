@@ -34,3 +34,24 @@ The fixture is intentionally not a general tree-metadata restoration validator.
 
 Run locally with restic installed:
     cargo run --manifest-path evaluations/backup-engine/Cargo.toml
+
+## Independent comparison profile
+
+The separate recovery inventory/comparison schemas and Rust API capture regular
+files and directories (including empty directories) from a stable trusted
+tree. Files are hashed in bounded blocks; symlinks/special files and
+non-UTF8 paths fail closed. Capture the expected inventory before backup and
+retain it independently. Compare with a separately restored tree; record
+missing/extra/changed counts and both inventory identities. A matching
+comparison describes file bytes and paths, not permissions, ownership, ACLs,
+xattrs, sparse extents, application consistency, physical durability or
+an independent machine. Bind repository ID, exact snapshot ID and selected
+engine externally; those IDs are not credentials or trust declarations.
+
+Inventory SHA-256 preimage: ASCII rbq.recovery-inventory.v1 plus NUL,
+entry count u64 BE, then entries in lexicographic UTF-8 byte order:
+path byte length u64 BE, UTF-8 relative path, one type byte (0 directory,
+1 file); for file append size u64 BE and 64 ASCII lowercase SHA-256 hex.
+No JSON formatting enters identity. Every non-root parent is present as a
+directory. The receipt is an unsigned observation to be retained and later
+linked into a signed substrate chain; it does not claim the capture occurred.

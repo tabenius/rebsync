@@ -30,6 +30,7 @@ mod private_http;
 pub use private_http::{Unauthorized, is_unauthorized};
 pub mod process;
 pub mod rbq_contract;
+pub mod recovery;
 #[cfg(feature = "peer-http")]
 pub mod repository;
 #[cfg(feature = "peer-http")]
