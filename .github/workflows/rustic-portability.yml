@@ -59,6 +59,16 @@ jobs:
           export "AR_${TARGET//-/_}=$bin/llvm-ar"
           cargo generate-lockfile --manifest-path evaluations/backup-engine/Cargo.toml
           cargo build --locked --manifest-path evaluations/backup-engine/Cargo.toml --target "$TARGET" --lib --bin rbq-rustic-worker
+  native-ipc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update && sudo apt-get install -y restic
+      - run: cargo build --locked -p rebsync-cli --no-default-features --bin rbq
+      - run: cargo generate-lockfile --manifest-path evaluations/backup-engine/Cargo.toml
+      - run: cargo build --locked --manifest-path evaluations/backup-engine/Cargo.toml --bin rbq-rustic-worker
+      - run: python3 evaluations/backup-engine/tests/stream-ipc.py target/debug/rbq evaluations/backup-engine/target/debug/rbq-rustic-worker
   native-wasm-probe:
     runs-on: ubuntu-latest
     continue-on-error: true

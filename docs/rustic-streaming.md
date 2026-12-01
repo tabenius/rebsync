@@ -72,3 +72,8 @@ CI builds the actual cdylib and runs compiled bindings under Node; this
 is not a deployed browser endpoint. Native Unix socket pairs have a real
 round-trip test using the same frame protocol. Android may use the native
 library and host-managed channels instead of child executables.
+
+The native IPC workflow seeds a disposable encrypted repository with Restic,
+then uses the actual RBQ CLI and Rustic worker to read an independently
+hashed subrange; it checks refusal for wrong digest, wrong grant, invalid
+range and pre-existing destinations. This test never uses real credentials.
