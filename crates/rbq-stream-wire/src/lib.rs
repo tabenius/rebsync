@@ -154,7 +154,10 @@ pub struct Verifier {
 impl Verifier {
     pub fn new(req: Request, expected_sha256: Option<&str>) -> io::Result<Self> {
         req.validate()?;
-        check(expected_sha256.is_none_or(|s| hex(s, 64)), "invalid expected digest")?;
+        check(
+            expected_sha256.is_none_or(|s| hex(s, 64)),
+            "invalid expected digest",
+        )?;
         Ok(Self {
             req,
             expected: expected_sha256.map(str::to_owned),
@@ -177,16 +180,26 @@ impl Verifier {
     }
 
     fn accept_inner(&mut self, kind: u8, bytes: &[u8], staging: &mut impl Write) -> io::Result<()> {
-        check(!self.failed && self.report.is_none(), "stream already ended or failed")?;
+        check(
+            !self.failed && self.report.is_none(),
+            "stream already ended or failed",
+        )?;
         if !self.begun {
-            check(kind == 2 && decode::<Request>(bytes)? == self.req, "stream identity mismatch")?;
+            check(
+                kind == 2 && decode::<Request>(bytes)? == self.req,
+                "stream identity mismatch",
+            )?;
             self.begun = true;
             return Ok(());
         }
         match kind {
             3 => {
-                check(!bytes.is_empty() && bytes.len() <= BLOCK
-                    && bytes.len() as u64 <= self.req.length - self.done, "invalid data length")?;
+                check(
+                    !bytes.is_empty()
+                        && bytes.len() <= BLOCK
+                        && bytes.len() as u64 <= self.req.length - self.done,
+                    "invalid data length",
+                )?;
                 staging.write_all(bytes)?;
                 self.hash.update(bytes);
                 self.done += bytes.len() as u64;
@@ -194,11 +207,16 @@ impl Verifier {
             4 => {
                 let report: Report = decode(bytes)?;
                 let digest = format!("{:x}", self.hash.clone().finalize());
-                check(report.schema == "rbq.stream-report.v1"
-                    && report.grant == self.req.grant && report.offset == self.req.offset
-                    && report.length == self.req.length && self.done == self.req.length
-                    && report.sha256 == digest && self.expected.as_ref().is_none_or(|s| s == &digest),
-                    "stream verification failed")?;
+                check(
+                    report.schema == "rbq.stream-report.v1"
+                        && report.grant == self.req.grant
+                        && report.offset == self.req.offset
+                        && report.length == self.req.length
+                        && self.done == self.req.length
+                        && report.sha256 == digest
+                        && self.expected.as_ref().is_none_or(|s| s == &digest),
+                    "stream verification failed",
+                )?;
                 staging.flush()?;
                 self.report = Some(report);
             }
@@ -257,20 +275,35 @@ mod browser {
     #[wasm_bindgen]
     impl WasmRangeVerifier {
         #[wasm_bindgen(constructor)]
-        pub fn new(request_json: &str, expected_sha256: &str) -> Result<WasmRangeVerifier, JsValue> {
+        pub fn new(
+            request_json: &str,
+            expected_sha256: &str,
+        ) -> Result<WasmRangeVerifier, JsValue> {
             let req: Request = decode(request_json.as_bytes()).map_err(js_error)?;
             let verifier = Verifier::new(req, Some(expected_sha256)).map_err(js_error)?;
-            Ok(Self { verifier: Some(verifier), stage: Vec::new(), finished: false })
+            Ok(Self {
+                verifier: Some(verifier),
+                stage: Vec::new(),
+                finished: false,
+            })
         }
 
         pub fn accept_frame(&mut self, kind: u8, payload: &[u8]) -> Result<(), JsValue> {
-            let verifier = self.verifier.as_mut().ok_or_else(|| JsValue::from_str("stream closed"))?;
-            verifier.accept(kind, payload, &mut self.stage).map_err(js_error)
+            let verifier = self
+                .verifier
+                .as_mut()
+                .ok_or_else(|| JsValue::from_str("stream closed"))?;
+            verifier
+                .accept(kind, payload, &mut self.stage)
+                .map_err(js_error)
         }
 
         /// Returns exact verified bytes only after host-confirmed EOF.
         pub fn finish(&mut self) -> Result<Vec<u8>, JsValue> {
-            let verifier = self.verifier.take().ok_or_else(|| JsValue::from_str("stream closed"))?;
+            let verifier = self
+                .verifier
+                .take()
+                .ok_or_else(|| JsValue::from_str("stream closed"))?;
             if let Err(err) = verifier.finish() {
                 self.stage.clear();
                 return Err(js_error(err));
@@ -279,7 +312,9 @@ mod browser {
             Ok(std::mem::take(&mut self.stage))
         }
 
-        pub fn is_finished(&self) -> bool { self.finished }
+        pub fn is_finished(&self) -> bool {
+            self.finished
+        }
     }
 
     #[wasm_bindgen]
@@ -367,7 +402,12 @@ mod tests {
         let grant = req.grant.clone();
         let mut server_in = server.try_clone()?;
         let worker = std::thread::spawn(move || {
-            serve_one(&mut server_in, &mut server, &grant, &mut Bytes(vec![7; BLOCK + 7]))
+            serve_one(
+                &mut server_in,
+                &mut server,
+                &grant,
+                &mut Bytes(vec![7; BLOCK + 7]),
+            )
         });
         send_request(&mut client, &req)?;
         client.shutdown(Shutdown::Write)?;
@@ -383,13 +423,19 @@ mod tests {
 
     #[test]
     fn incremental_verifier_refuses_post_terminal_and_truncated_frames() -> io::Result<()> {
-        let req = Request { length: 0, ..request() };
+        let req = Request {
+            length: 0,
+            ..request()
+        };
         let mut verifier = Verifier::new(req.clone(), None)?;
         verifier.accept(2, &serde_json::to_vec(&req).unwrap(), &mut vec![])?;
         assert!(!verifier.terminal());
         let report = Report {
-            schema: "rbq.stream-report.v1".into(), grant: req.grant.clone(),
-            offset: req.offset, length: 0, sha256: format!("{:x}", Sha256::digest([])),
+            schema: "rbq.stream-report.v1".into(),
+            grant: req.grant.clone(),
+            offset: req.offset,
+            length: 0,
+            sha256: format!("{:x}", Sha256::digest([])),
         };
         verifier.accept(4, &serde_json::to_vec(&report).unwrap(), &mut vec![])?;
         assert!(verifier.terminal());
