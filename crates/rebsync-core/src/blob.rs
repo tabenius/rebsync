@@ -125,14 +125,21 @@ pub fn ingest(cas: &Cas<'_>, mut input: impl Read, chunk_bytes: u64) -> Result<B
     Ok(recipe)
 }
 
-fn reconstruct(source: &dyn ChunkSource, recipe: &BlobRecipe, mut output: impl Write) -> Result<()> {
+fn reconstruct(
+    source: &dyn ChunkSource,
+    recipe: &BlobRecipe,
+    mut output: impl Write,
+) -> Result<()> {
     recipe.validate()?;
     ensure!(source.domain() == recipe.domain, "wrong CAS domain");
     let mut hash = Sha256::new();
     for chunk in &recipe.chunks {
         let bytes = source.read_chunk(chunk)?;
         ensure!(bytes.len() as u64 == chunk.size(), "chunk size mismatch");
-        ensure!(format!("{:x}", Sha256::digest(&bytes)) == chunk.sha256(), "chunk digest mismatch");
+        ensure!(
+            format!("{:x}", Sha256::digest(&bytes)) == chunk.sha256(),
+            "chunk digest mismatch"
+        );
         hash.update(&bytes);
         output.write_all(&bytes)?;
     }
@@ -180,7 +187,9 @@ impl<'a> RecipeStore<'a> {
         ChunkRef::new(&self.domain, id, 1)?;
         Ok(ObjectKey::parse(&format!(
             "cas/v1/domains/{}/recipes/sha256/{}/{}.json",
-            self.domain, &id[..2], id
+            self.domain,
+            &id[..2],
+            id
         ))?)
     }
 
@@ -188,7 +197,10 @@ impl<'a> RecipeStore<'a> {
     /// Referenced chunk availability must still be verified separately.
     pub fn load(&self, id: &str) -> Result<BlobRecipe> {
         let key = self.key(id)?;
-        ensure!(self.storage.capabilities().range_reads, "range reads required");
+        ensure!(
+            self.storage.capabilities().range_reads,
+            "range reads required"
+        );
         let size = self.storage.head(&key)?.size;
         ensure!(
             size > 0 && size <= MAX_RECIPE_BYTES as u64,
@@ -204,7 +216,10 @@ impl<'a> RecipeStore<'a> {
             start = end;
         }
         let recipe = BlobRecipe::from_json(&bytes)?;
-        ensure!(recipe.domain == self.domain && recipe.recipe_id()? == id, "recipe identity mismatch");
+        ensure!(
+            recipe.domain == self.domain && recipe.recipe_id()? == id,
+            "recipe identity mismatch"
+        );
         Ok(recipe)
     }
 
@@ -214,13 +229,19 @@ impl<'a> RecipeStore<'a> {
     /// A returned ID is not a retained root or remote durability receipt.
     pub fn publish(&self, recipe: &BlobRecipe) -> Result<(String, bool)> {
         let caps = self.storage.capabilities();
-        ensure!(caps.atomic_create_if_absent && caps.range_reads, "atomic create and ranges required");
+        ensure!(
+            caps.atomic_create_if_absent && caps.range_reads,
+            "atomic create and ranges required"
+        );
         let cas = Cas::new(self.storage, &self.domain)?;
         verify(&cas, recipe)?;
         let id = recipe.recipe_id()?;
         let key = self.key(&id)?;
         let bytes = serde_json::to_vec(recipe)?;
-        ensure!(bytes.len() <= MAX_RECIPE_BYTES, "recipe byte limit exceeded");
+        ensure!(
+            bytes.len() <= MAX_RECIPE_BYTES,
+            "recipe byte limit exceeded"
+        );
         let created = match self.storage.head(&key) {
             Ok(_) => false,
             Err(StorageError::NotFound(_)) => matches!(
