@@ -494,6 +494,28 @@ struct PruneArgs {
 }
 #[derive(Subcommand)]
 enum HypomnemaAction {
+    /// Push a reviewed gzip bundle with an explicitly paired RBQ connector grant.
+    /// No ambient scan, no object-storage authority and no implicit upload.
+    PushDash {
+        #[arg(long)]
+        bundle: PathBuf,
+        /// Directory of owner-only credential files (never a default location).
+        #[arg(long, env = "RBQ_CREDENTIAL_STORE")]
+        credential_store: PathBuf,
+        #[arg(
+            long,
+            env = "RBQ_CREDENTIAL_SEAL",
+            value_enum,
+            default_value = "secret-service"
+        )]
+        seal: crate::dash_cli::Seal,
+        #[arg(long)]
+        credential: String,
+        #[arg(long)]
+        instance: String,
+        #[arg(long, default_value = "https://dash.ragbaz.cc")]
+        dash: String,
+    },
     /// Verify and publish an explicitly selected local gzip. No ambient scans or uploads.
     Publish {
         #[arg(long)]
@@ -1037,6 +1059,17 @@ fn hypomnema_action(config: &rebsync_core::Config, action: HypomnemaAction) -> R
     use std::{fs, process::Command};
     const NAME: &str = "evac.bundle.json.gz";
     let storage = FsObjectStorage::open(&config.storage.root)?;
+    if let HypomnemaAction::PushDash {
+        bundle,
+        credential_store,
+        seal,
+        credential,
+        instance,
+        dash,
+    } = &action
+    {
+        return hypomnema_push_dash(bundle, credential_store, *seal, credential, instance, dash);
+    }
     let owner_verify = |path: &std::path::Path| -> Result<serde_json::Value> {
         let output = Command::new("mneme")
             .args(["evac", "verify", "--bundle"])
@@ -1069,6 +1102,7 @@ fn hypomnema_action(config: &rebsync_core::Config, action: HypomnemaAction) -> R
         Ok((staging, report))
     };
     match action {
+        HypomnemaAction::PushDash { .. } => unreachable!("handled before object-storage setup"),
         HypomnemaAction::Publish { bundle, label } => {
             layer::validate_label(&label)?;
             let meta = fs::symlink_metadata(&bundle)?;
@@ -1123,6 +1157,129 @@ fn hypomnema_action(config: &rebsync_core::Config, action: HypomnemaAction) -> R
         }
     }
     Ok(0)
+}
+
+/// Push through the existing RBQ connector grant boundary. The token never
+/// leaves `connector_request`; the device only supplies a bounded handoff
+/// envelope whose bytes were already checked by the Mneme owner CLI.
+#[cfg(all(feature = "storage", feature = "peer"))]
+fn hypomnema_push_dash(
+    bundle: &std::path::Path,
+    credential_store: &std::path::Path,
+    seal: crate::dash_cli::Seal,
+    credential: &str,
+    instance: &str,
+    dash: &str,
+) -> Result<i32> {
+    use anyhow::{Context, ensure};
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use flate2::read::GzDecoder;
+    use rebsync_core::dash_pairing::{self as pairing, ConnectorAction};
+    use sha2::{Digest, Sha256};
+    use std::{
+        fs,
+        io::Read,
+        process::Command,
+        time::{SystemTime, UNIX_EPOCH},
+    };
+
+    let output = Command::new("mneme")
+        .args(["evac", "verify", "--bundle"])
+        .arg(bundle)
+        .output()
+        .context("could not run the Mneme owner verifier")?;
+    ensure!(
+        output.status.success(),
+        "Mneme rejected the evacuation bundle; nothing was pushed"
+    );
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout)
+        .context("Mneme verifier did not return a JSON report")?;
+    let bundle_id = report["bundle_id"]
+        .as_str()
+        .context("verifier report has no bundle id")?;
+    ensure!(
+        report["schema"] == "hypomnema.bundle.v1",
+        "unexpected verified bundle schema"
+    );
+
+    let metadata = fs::metadata(bundle)?;
+    ensure!(
+        metadata.is_file() && metadata.len() <= 256 * 1024,
+        "evacuation bundle must be a regular file of at most 256 KiB"
+    );
+    let compressed = fs::read(bundle)?;
+    let digest: String = Sha256::digest(&compressed)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    ensure!(
+        report["sha256"] == digest,
+        "the verified bytes changed before the push"
+    );
+
+    let mut json = Vec::new();
+    GzDecoder::new(compressed.as_slice())
+        .take(3 * 1024 * 1024 + 1)
+        .read_to_end(&mut json)?;
+    ensure!(
+        json.len() <= 3 * 1024 * 1024,
+        "bundle decompressed beyond limit"
+    );
+    let envelope: serde_json::Value = serde_json::from_slice(&json)?;
+    ensure!(
+        envelope["schema"] == "hypomnema.bundle.v1"
+            && envelope["bundle_id"] == bundle_id
+            && envelope["mvhs"].is_object(),
+        "verified bundle envelope is inconsistent"
+    );
+    let items = envelope["items"]
+        .as_array()
+        .context("verified bundle has no item list")?;
+    ensure!((1..=32).contains(&items.len()), "invalid item count");
+
+    let payload = serde_json::json!({
+        "schema": "hypomnema.bundle.v1",
+        "bundle_id": bundle_id,
+        "name": envelope["name"].as_str().unwrap_or(bundle_id),
+        "observed_at": envelope["observed_at"].as_u64().unwrap_or_else(||
+            SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()),
+        "items": items,
+        "data": STANDARD.encode(&compressed),
+    });
+    let store = crate::dash_cli::credential_store(credential_store, seal)?;
+    let response = pairing::connector_request(
+        &store,
+        credential,
+        dash,
+        instance,
+        ConnectorAction::HypomnemaPush,
+        Some(payload),
+    )?;
+    ensure!(
+        (200..300).contains(&response.status),
+        "Dash rejected the Hypomnema push (HTTP {})",
+        response.status
+    );
+    println!(
+        "{}",
+        serde_json::json!({
+            "ok": true, "bundle_id": bundle_id, "item_count": items.len(),
+            "http_status": response.status, "sha256": digest,
+        })
+    );
+    Ok(0)
+}
+
+#[cfg(all(feature = "storage", not(feature = "peer")))]
+fn hypomnema_push_dash(
+    _: &std::path::Path,
+    _: &std::path::Path,
+    _: crate::dash_cli::Seal,
+    _: &str,
+    _: &str,
+    _: &str,
+) -> Result<i32> {
+    bail!("rbq was built without the peer feature needed for Dash connector grants")
 }
 
 #[cfg(not(feature = "storage"))]

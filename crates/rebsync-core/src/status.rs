@@ -531,7 +531,11 @@ fn project_operator_status(raw: &Value) -> Value {
     let mut needs_attention = false;
     for name in known {
         let row = rows
-            .and_then(|items| items.iter().find(|item| item["layer"].as_str() == Some(name)))
+            .and_then(|items| {
+                items
+                    .iter()
+                    .find(|item| item["layer"].as_str() == Some(name))
+            })
             .unwrap_or(&Value::Null);
         let enabled = row["enabled"].as_bool();
         let stats = &row["stats"];
@@ -567,8 +571,7 @@ fn project_operator_status(raw: &Value) -> Value {
             Some("verified") => "recorded",
             _ => "unknown",
         };
-        if state != "disabled"
-            && (state != "mirror-recorded" || mirror != "recorded" || !has_stats)
+        if state != "disabled" && (state != "mirror-recorded" || mirror != "recorded" || !has_stats)
         {
             needs_attention = true;
         }
@@ -631,7 +634,10 @@ mod tests {
         assert_eq!(result["schema"], "rbq.preservation-status.v1");
         assert_eq!(result["layers"][0]["state"], "mirror-recorded");
         assert_eq!(result["layers"][0]["mirror"], "recorded");
-        assert_eq!(result["layers"][0]["stats"]["logical_bytes"], u64::MAX.to_string());
+        assert_eq!(
+            result["layers"][0]["stats"]["logical_bytes"],
+            u64::MAX.to_string()
+        );
         assert_eq!(result["layers"][0]["latest_snapshot_at"], Value::Null);
         assert_eq!(result["layers"][1]["state"], "unavailable");
         assert_eq!(result["layers"][1]["stats"], Value::Null);

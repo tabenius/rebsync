@@ -47,9 +47,9 @@ pub mod serve;
 pub mod status;
 pub mod storage;
 pub mod sync;
-pub mod transfer;
 #[cfg(all(unix, feature = "term"))]
 pub mod term;
+pub mod transfer;
 #[cfg(feature = "peer-transport")]
 pub mod transport;
 #[cfg(feature = "unit-core")]
