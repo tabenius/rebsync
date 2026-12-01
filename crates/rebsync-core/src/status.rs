@@ -260,7 +260,9 @@ pub fn collect_preservation(config: &Config, storage: &dyn ObjectStorage) -> Res
     for row in &layers {
         if let Some(stats) = row["stats"].as_object() {
             anyhow::ensure!(
-                stats.values().all(|n| n.as_u64().is_some_and(|n| n <= 9_007_199_254_740_991)),
+                stats
+                    .values()
+                    .all(|n| n.as_u64().is_some_and(|n| n <= 9_007_199_254_740_991)),
                 "preservation accounting exceeds the interoperable integer range"
             );
         }
@@ -285,7 +287,9 @@ pub fn publish_preservation(
 
     anyhow::ensure!(
         directory.is_absolute()
-            && directory.file_name().is_some_and(|name| name == "rbq-preservation"),
+            && directory
+                .file_name()
+                .is_some_and(|name| name == "rbq-preservation"),
         "use an absolute dedicated directory named rbq-preservation"
     );
     let meta = fs::symlink_metadata(directory)?;
@@ -296,8 +300,9 @@ pub fn publish_preservation(
     // Serialize publishers across collection and replacement. The operator
     // must keep the directory and its ancestors under trusted ownership.
     let lock = fs::File::open(directory)?;
-    lock.try_lock()
-        .map_err(|_| anyhow::anyhow!("another preservation publisher is active or locking is unsupported"))?;
+    lock.try_lock().map_err(|_| {
+        anyhow::anyhow!("another preservation publisher is active or locking is unsupported")
+    })?;
     let target = directory.join("preservation.json");
     match fs::symlink_metadata(&target) {
         Ok(meta) => anyhow::ensure!(meta.is_file(), "refusing non-regular preservation target"),
@@ -306,7 +311,10 @@ pub fn publish_preservation(
     }
     let report = collect_preservation(config, storage)?;
     let bytes = serde_json::to_vec_pretty(&report)?;
-    anyhow::ensure!(bytes.len() + 1 <= 16_384, "preservation report exceeds 16 KiB");
+    anyhow::ensure!(
+        bytes.len() + 1 <= 16_384,
+        "preservation report exceeds 16 KiB"
+    );
     let mut temporary = tempfile::NamedTempFile::new_in(directory)?;
     temporary.write_all(&bytes)?;
     temporary.write_all(b"\n")?;
