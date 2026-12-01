@@ -28,8 +28,14 @@ impl RawPackIndex {
     pub fn validate(&self) -> Result<()> {
         ensure!(self.schema == "rbq.raw-pack.v1", "unknown raw pack schema");
         ChunkRef::new(&self.domain, &self.sha256, 1)?;
-        ensure!((1..=MAX_PACK_BYTES).contains(&self.size), "invalid pack size");
-        ensure!((1..=MAX_PACK_CHUNKS).contains(&self.chunks.len()), "invalid chunk count");
+        ensure!(
+            (1..=MAX_PACK_BYTES).contains(&self.size),
+            "invalid pack size"
+        );
+        ensure!(
+            (1..=MAX_PACK_CHUNKS).contains(&self.chunks.len()),
+            "invalid chunk count"
+        );
         let mut size = 0;
         let mut seen = BTreeSet::new();
         for chunk in &self.chunks {
@@ -61,7 +67,9 @@ impl RawPackIndex {
         self.validate()?;
         Ok(ObjectKey::parse(&format!(
             "cas/v1/domains/{}/packs/sha256/{}/{}",
-            self.domain, &self.sha256[..2], self.sha256
+            self.domain,
+            &self.sha256[..2],
+            self.sha256
         ))?)
     }
 
@@ -69,7 +77,9 @@ impl RawPackIndex {
         let id = self.id()?;
         Ok(ObjectKey::parse(&format!(
             "cas/v1/domains/{}/pack-index/sha256/{}/{}.json",
-            self.domain, &id[..2], id
+            self.domain,
+            &id[..2],
+            id
         ))?)
     }
 
@@ -139,11 +149,18 @@ pub fn publish(
     staging: &std::path::Path,
 ) -> Result<RawPackIndex> {
     let caps = storage.capabilities();
-    ensure!(caps.atomic_create_if_absent && caps.range_reads, "atomic create and ranges required");
+    ensure!(
+        caps.atomic_create_if_absent && caps.range_reads,
+        "atomic create and ranges required"
+    );
     let cas = Cas::new(storage, domain)?;
-    ensure!((1..=MAX_PACK_CHUNKS).contains(&chunks.len()), "invalid chunk count");
+    ensure!(
+        (1..=MAX_PACK_CHUNKS).contains(&chunks.len()),
+        "invalid chunk count"
+    );
     let size = chunks.iter().try_fold(0_u64, |sum, chunk| {
-        sum.checked_add(chunk.size()).ok_or_else(|| anyhow::anyhow!("pack size overflow"))
+        sum.checked_add(chunk.size())
+            .ok_or_else(|| anyhow::anyhow!("pack size overflow"))
     })?;
     ensure!((1..=MAX_PACK_BYTES).contains(&size), "pack size limit");
     let mut seen = BTreeSet::new();
@@ -177,16 +194,25 @@ pub fn publish(
     index.verify(storage, domain)?;
     let key = index.index_key()?;
     let bytes = serde_json::to_vec(&index)?;
-    ensure!(bytes.len() as u64 <= MAX_INDEX_BYTES, "pack index too large");
+    ensure!(
+        bytes.len() as u64 <= MAX_INDEX_BYTES,
+        "pack index too large"
+    );
     let outcome = storage.put_if_absent(&key, &bytes)?;
     let meta = match outcome {
         PutOutcome::Created(meta) | PutOutcome::AlreadyExists(meta) => meta,
     };
-    ensure!(meta.size > 0 && meta.size <= MAX_INDEX_BYTES, "invalid stored index size");
+    ensure!(
+        meta.size > 0 && meta.size <= MAX_INDEX_BYTES,
+        "invalid stored index size"
+    );
     let stored = storage.get_range(&key, 0..meta.size)?;
     ensure!(stored.len() as u64 == meta.size, "invalid index range");
     let stored: RawPackIndex = serde_json::from_slice(&stored)?;
-    ensure!(stored == index && stored.id()? == index.id()?, "pack index mismatch");
+    ensure!(
+        stored == index && stored.id()? == index.id()?,
+        "pack index mismatch"
+    );
     Ok(index)
 }
 
@@ -208,8 +234,14 @@ mod tests {
         assert_eq!(publish(&store, domain, &chunks, dir.path())?, index);
         index.verify(&store, domain)?;
         let placements = index.placements(store_id)?;
-        assert_eq!(placements[0].read_verified(&store, domain, store_id)?, b"hello");
-        assert_eq!(placements[1].read_verified(&store, domain, store_id)?, b"world");
+        assert_eq!(
+            placements[0].read_verified(&store, domain, store_id)?,
+            b"hello"
+        );
+        assert_eq!(
+            placements[1].read_verified(&store, domain, store_id)?,
+            b"world"
+        );
         cas.verify(&first)?;
         cas.verify(&second)?;
         store.put(&index.pack_key()?, b"helloworldX")?;
