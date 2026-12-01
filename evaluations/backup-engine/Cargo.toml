@@ -1,0 +1,16 @@
+[package]
+name = "rbq-rustic-evaluation"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Isolate the experiment from the production dependency lock until validated.
+[workspace]
+
+[dependencies]
+anyhow = "1"
+rebsync-core = { path = "../../crates/rebsync-core", default-features = false }
+rustic_core = { version = "=0.14.0", default-features = false }
+rustic_backend = { version = "=0.8.0", default-features = false }
+tempfile = "3"
+serde_json = "1"

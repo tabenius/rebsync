@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ragbaz:rbq:backup-observation:v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "engine",
+    "snapshot_id",
+    "tree_id",
+    "stage"
+  ],
+  "properties": {
+    "schema": {
+      "const": "rbq.backup-observation.v1"
+    },
+    "engine": {
+      "enum": [
+        "rustic_native",
+        "restic_cli"
+      ]
+    },
+    "snapshot_id": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "tree_id": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "stage": {
+      "const": "snapshot_readable"
+    }
+  }
+}

@@ -3,6 +3,7 @@ pub use chrono;
 pub mod agenda;
 #[cfg(feature = "peer-http")]
 pub mod artifacts;
+pub mod backup;
 pub mod binaries;
 pub mod cas;
 pub mod config;

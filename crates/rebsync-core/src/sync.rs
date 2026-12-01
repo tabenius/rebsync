@@ -208,62 +208,122 @@ fn repository_with_credentials(repository: &str, config: &Config) -> Result<Stri
         crate::wire::percent_encode(&password)
     ))
 }
+/// Existing production adapter. Rustic is evaluated separately before changing
+/// the configured writer. Never fail over after a backup attempt: the outcome
+/// may be unknown and the repository may have been modified.
+struct ResticCli<'a> {
+    config: &'a Config,
+    journal: &'a mut Journal,
+}
+
+impl crate::backup::BackupEngine for ResticCli<'_> {
+    fn kind(&self) -> crate::backup::EngineKind {
+        crate::backup::EngineKind::ResticCli
+    }
+
+    fn backup(&mut self, source: &Path, tag: &str) -> Result<String> {
+        let mut cmd = restic(self.config)?;
+        cmd.arg("backup")
+            .arg("--tag")
+            .arg(tag)
+            .arg("--")
+            .arg(source);
+        let bytes = checked(
+            self.journal,
+            source,
+            "restic-backup",
+            json!([
+                "restic",
+                "--repo",
+                "<configured>",
+                "--json",
+                "backup",
+                "--tag",
+                tag,
+                "--",
+                source
+            ]),
+            &mut cmd,
+            self.config.command_timeout_seconds,
+        )?;
+        let id = String::from_utf8(bytes)?
+            .lines()
+            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .find(|v| v.get("message_type").and_then(Value::as_str) == Some("summary"))
+            .and_then(|v| {
+                v.get("snapshot_id")
+                    .and_then(Value::as_str)
+                    .map(String::from)
+            })
+            .context("restic returned no completed snapshot ID")?;
+        crate::backup::validate_snapshot_prefix(&id)?;
+        if id.len() == 64 {
+            return Ok(id);
+        }
+        let mut lookup = restic(self.config)?;
+        lookup.args(["snapshots", &id]);
+        let bytes = checked(
+            self.journal,
+            source,
+            "restic-resolve-snapshot",
+            json!(["restic", "snapshots", id]),
+            &mut lookup,
+            self.config.command_timeout_seconds,
+        )?;
+        let rows: Vec<Value> = serde_json::from_slice(&bytes)?;
+        anyhow::ensure!(rows.len() == 1, "snapshot prefix is not unique");
+        let exact = rows[0]["id"].as_str().context("missing full snapshot ID")?;
+        crate::backup::validate_snapshot_id(exact)?;
+        anyhow::ensure!(exact.starts_with(&id), "snapshot prefix mismatch");
+        Ok(exact.into())
+    }
+
+    fn observe_snapshot(&mut self, source: &Path, id: &str) -> Result<crate::backup::SnapshotObservation> {
+        crate::backup::validate_snapshot_id(id)?;
+        let mut verify = restic(self.config)?;
+        verify.args(["cat", "snapshot", id]);
+        let bytes = checked(
+            self.journal,
+            source,
+            "restic-verify-snapshot",
+            json!(["restic", "cat", "snapshot", id]),
+            &mut verify,
+            self.config.command_timeout_seconds,
+        )?;
+        let value: Value = serde_json::from_slice(&bytes)?;
+        let tree = value["tree"].as_str().context("restic snapshot has no content tree")?;
+        crate::backup::SnapshotObservation::new(self.kind(), id, tree)
+    }
+
+    fn restore_into_empty(&mut self, id: &str, target: &Path) -> Result<()> {
+        crate::backup::validate_snapshot_id(id)?;
+        crate::backup::require_empty_destination(target)?;
+        let mut cmd = restic(self.config)?;
+        cmd.args(["restore", id, "--target"]).arg(target);
+        checked(
+            self.journal,
+            target,
+            "restic-restore-staged",
+            json!(["restic", "restore", id, "--target", "<private staging>"]),
+            &mut cmd,
+            self.config.command_timeout_seconds,
+        )?;
+        Ok(())
+    }
+}
+
 pub(crate) fn restic_backup(
     config: &Config,
     source: &Path,
     tag: &str,
     journal: &mut Journal,
 ) -> Result<String> {
-    let mut cmd = restic(config)?;
-    cmd.arg("backup")
-        .arg("--tag")
-        .arg(tag)
-        .arg("--")
-        .arg(source);
-    let bytes = checked(
-        journal,
+    let observation = crate::backup::backup_observed(
+        &mut ResticCli { config, journal },
         source,
-        "restic-backup",
-        json!([
-            "restic",
-            "--repo",
-            "<configured>",
-            "--json",
-            "backup",
-            "--tag",
-            tag,
-            "--",
-            source
-        ]),
-        &mut cmd,
-        config.command_timeout_seconds,
+        tag,
     )?;
-    let id = String::from_utf8(bytes)?
-        .lines()
-        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-        .find(|v| v.get("message_type").and_then(Value::as_str) == Some("summary"))
-        .and_then(|v| {
-            v.get("snapshot_id")
-                .and_then(Value::as_str)
-                .map(String::from)
-        })
-        .context("restic returned no completed snapshot ID")?;
-    // Verify the snapshot is readable. Restore tests remain essential for end-to-end assurance.
-    let mut verify = restic(config)?;
-    verify.args(["cat", "snapshot", &id]);
-    let bytes = checked(
-        journal,
-        source,
-        "restic-verify-snapshot",
-        json!(["restic", "cat", "snapshot", id]),
-        &mut verify,
-        config.command_timeout_seconds,
-    )?;
-    let value: Value = serde_json::from_slice(&bytes)?;
-    if value.get("tree").and_then(Value::as_str).is_none() {
-        bail!("restic snapshot has no content tree");
-    }
-    Ok(id)
+    Ok(observation.snapshot_id)
 }
 
 fn preserve(config: &Config, repo: &Repository, journal: &mut Journal) -> Result<String> {
