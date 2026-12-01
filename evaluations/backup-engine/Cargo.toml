@@ -3,14 +3,17 @@ name = "rbq-rustic-evaluation"
 version = "0.1.0"
 edition = "2024"
 publish = false
+default-run = "rbq-rustic-evaluation"
 
 # Isolate the experiment from the production dependency lock until validated.
 [workspace]
 
 [dependencies]
+rbq-stream-wire = { path = "../../crates/rbq-stream-wire" }
 anyhow = "1"
 rebsync-core = { path = "../../crates/rebsync-core", default-features = false }
 rustic_core = { version = "=0.14.0", default-features = false }
 rustic_backend = { version = "=0.8.0", default-features = false }
 tempfile = "3"
 serde_json = "1"
+serde = { version = "1", features = ["derive"] }

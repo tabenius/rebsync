@@ -1934,16 +1934,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "rbq-stream-wire"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "rebsync-cli"
 version = "0.1.5"
 dependencies = [
  "anyhow",
  "clap",
  "clap_complete",
+ "rbq-stream-wire",
  "rebsync-core",
  "serde_json",
  "signal-hook",
  "tempfile",
+ "wait-timeout",
 ]
 
 [[package]]

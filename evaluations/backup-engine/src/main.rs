@@ -1,73 +1,12 @@
 //! Local-only native adapter evaluation. It intentionally cannot open an
 //! arbitrary URL, initialize production repos, or run maintenance.
 use anyhow::{Context, Result, ensure};
-use rebsync_core::backup::{
-    BackupEngine, EngineKind, SnapshotObservation, backup_observed,
-    require_empty_destination, validate_snapshot_id,
-};
+use rebsync_core::backup::{BackupEngine, EngineKind, backup_observed, validate_snapshot_id};
 use rebsync_core::recovery::{Inventory, compare};
-use rustic_backend::BackendOptions;
-use rustic_core::{
-    BackupOptions, Credentials, LocalDestination, LsOptions, PathList, Repository,
-    RepositoryOptions, RestoreOptions, SnapshotOptions,
-};
+use rbq_rustic_evaluation::RusticLocal;
+use rustic_core::Credentials;
 use std::{path::{Path, PathBuf}, process::Command};
 
-struct RusticLocal {
-    repository: PathBuf,
-    credentials: Credentials,
-}
-
-impl RusticLocal {
-    fn backends(&self) -> Result<rustic_core::RepositoryBackends> {
-        ensure!(self.repository.is_absolute(), "local absolute repository required");
-        let path = self.repository.to_str().context("repository path must be UTF-8")?;
-        Ok(BackendOptions::default().repository(path).to_backends()?)
-    }
-}
-
-impl BackupEngine for RusticLocal {
-    fn kind(&self) -> EngineKind {
-        EngineKind::RusticNative
-    }
-
-    fn backup(&mut self, source: &Path, tag: &str) -> Result<String> {
-        let repo = Repository::new(&RepositoryOptions::default(), &self.backends()?)?
-            .open(&self.credentials)?
-            .to_indexed_ids()?;
-        let paths = PathList::from_iter([source.to_path_buf()]).sanitize()?;
-        let snap = SnapshotOptions::default().add_tags(tag)?.to_snapshot()?;
-        let saved = repo.backup(&BackupOptions::default(), &paths, snap)?;
-        let id = saved.id.to_hex().as_str().to_owned();
-        validate_snapshot_id(&id)?;
-        Ok(id)
-    }
-
-    fn observe_snapshot(&mut self, _: &Path, id: &str) -> Result<SnapshotObservation> {
-        validate_snapshot_id(id)?;
-        let repo = Repository::new(&RepositoryOptions::default(), &self.backends()?)?
-            .open(&self.credentials)?;
-        let snap = repo.get_snapshot_from_str(id, |_| true)?;
-        ensure!(snap.id.to_hex().as_str() == id, "snapshot mismatch");
-        SnapshotObservation::new(self.kind(), id, snap.tree.to_hex().as_str())
-    }
-
-    fn restore_into_empty(&mut self, id: &str, target: &Path) -> Result<()> {
-        validate_snapshot_id(id)?;
-        require_empty_destination(target)?;
-        let repo = Repository::new(&RepositoryOptions::default(), &self.backends()?)?
-            .open(&self.credentials)?
-            .to_indexed()?;
-        let node = repo.node_from_snapshot_path(id, |_| true)?;
-        let ls = repo.ls(&node, &LsOptions::default())?;
-        let path = target.to_str().context("restore path must be UTF-8")?;
-        let dest = LocalDestination::new(path, false, false)?;
-        let opts = RestoreOptions::default();
-        let plan = repo.prepare_restore(&opts, ls.clone(), &dest, false)?;
-        repo.restore(plan, &opts, ls, &dest)?;
-        Ok(())
-    }
-}
 
 fn restic(repo: &Path, password: &str, args: &[&str]) -> Result<Vec<u8>> {
     let out = Command::new("restic")
