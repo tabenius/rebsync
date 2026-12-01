@@ -1,0 +1,65 @@
+name: Rustic Android and WASM stream qualification
+on:
+  pull_request:
+    paths:
+      - 'evaluations/backup-engine/**'
+      - '.github/workflows/rustic-portability.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  portable-wire:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown,wasm32-wasip1
+      - run: cargo generate-lockfile --manifest-path evaluations/backup-engine/Cargo.toml
+      - run: cargo test --locked --manifest-path evaluations/backup-engine/wire/Cargo.toml
+      - run: cargo check --locked --manifest-path evaluations/backup-engine/wire/Cargo.toml --target wasm32-unknown-unknown
+      - run: cargo check --locked --manifest-path evaluations/backup-engine/wire/Cargo.toml --target wasm32-wasip1
+  android-native:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-linux-android
+            clang: aarch64-linux-android24-clang
+          - target: x86_64-linux-android
+            clang: x86_64-linux-android24-clang
+          - target: armv7-linux-androideabi
+            clang: armv7a-linux-androideabi24-clang
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Install Android NDK
+        run: |
+          echo y | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018"
+      - name: Cross-link native library and stdio worker
+        env:
+          TARGET: ${{ matrix.target }}
+          CLANG: ${{ matrix.clang }}
+        run: |
+          set -eu
+          bin="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          key="$(echo "$TARGET" | tr '[:lower:]-' '[:upper:]_')"
+          export "CARGO_TARGET_${key}_LINKER=$bin/$CLANG"
+          export "CC_${TARGET//-/_}=$bin/$CLANG"
+          export "AR_${TARGET//-/_}=$bin/llvm-ar"
+          cargo generate-lockfile --manifest-path evaluations/backup-engine/Cargo.toml
+          cargo build --locked --manifest-path evaluations/backup-engine/Cargo.toml --target "$TARGET" --lib --bin rbq-rustic-worker
+  native-wasm-probe:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip1
+      - run: cargo generate-lockfile --manifest-path evaluations/backup-engine/Cargo.toml
+      - name: Probe upstream native stack (not required for mediated WASM)
+        run: cargo check --locked --manifest-path evaluations/backup-engine/Cargo.toml --target wasm32-wasip1 --lib

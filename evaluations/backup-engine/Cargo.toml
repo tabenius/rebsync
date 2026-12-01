@@ -6,8 +6,10 @@ publish = false
 
 # Isolate the experiment from the production dependency lock until validated.
 [workspace]
+members = ["wire"]
 
 [dependencies]
+rbq-stream-wire = { path = "wire" }
 anyhow = "1"
 rebsync-core = { path = "../../crates/rebsync-core", default-features = false }
 rustic_core = { version = "=0.14.0", default-features = false }
