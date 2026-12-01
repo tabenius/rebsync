@@ -49,7 +49,10 @@ pub struct ReceiptBody {
 
 impl ReceiptBody {
     pub fn id(&self) -> Result<[u8; 32]> {
-        ensure!(self.schema == "rbq.substrate-receipt.v1", "unknown receipt schema");
+        ensure!(
+            self.schema == "rbq.substrate-receipt.v1",
+            "unknown receipt schema"
+        );
         ChunkRef::new(&self.chain, &self.subject, 1)?;
         ChunkRef::new(&self.chain, &self.evidence, 1)?;
         ensure!(
@@ -92,7 +95,9 @@ fn hex(bytes: &[u8]) -> String {
 fn decode_signature(value: &str) -> Result<[u8; 64]> {
     ensure!(
         value.len() == 128
-            && value.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')),
+            && value
+                .bytes()
+                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')),
         "invalid signature encoding"
     );
     let mut bytes = [0; 64];
@@ -116,7 +121,11 @@ impl SignedReceipt {
         let id = body.id()?;
         let signer = hex(&Sha256::digest(key.verifying_key().as_bytes()));
         let signature = hex(&key.sign(&id).to_bytes());
-        Ok(Self { body, signer, signature })
+        Ok(Self {
+            body,
+            signer,
+            signature,
+        })
     }
 
     pub fn verify(&self, trusted: &VerifyingKey) -> Result<String> {
@@ -125,7 +134,10 @@ impl SignedReceipt {
             self.signer == hex(&Sha256::digest(trusted.as_bytes())),
             "untrusted signer"
         );
-        trusted.verify_strict(&id, &Signature::from_bytes(&decode_signature(&self.signature)?))?;
+        trusted.verify_strict(
+            &id,
+            &Signature::from_bytes(&decode_signature(&self.signature)?),
+        )?;
         Ok(hex(&id))
     }
 
@@ -175,7 +187,11 @@ mod tests {
         let mut changed = second.clone();
         changed.body.event = Event::RestoreCompared;
         assert!(changed.verify(&key.verifying_key()).is_err());
-        assert!(second.verify(&SigningKey::from_bytes(&[8; 32]).verifying_key()).is_err());
+        assert!(
+            second
+                .verify(&SigningKey::from_bytes(&[8; 32]).verifying_key())
+                .is_err()
+        );
         next.previous = Some("c".repeat(64));
         let fork = SignedReceipt::sign(next, &key)?;
         assert!(fork.verify_successor(&first, &key.verifying_key()).is_err());
