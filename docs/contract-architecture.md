@@ -32,3 +32,11 @@ not JS Number. Glither is the existing RAGBAZ policy DSL: keep its typed
 IR, capability membrane and disposition logic separate from the service IDL.
 Explore a small preservation dialect only after defining the policy semantics
 and differential tests. No new syntax is declared implemented here.
+
+The native JSON framing adapter exposes FramePolicy and the explicit
+send_request_with_policy / serve_one_with_policy / receive_with_policy
+functions. The policy is selected by the trusted host before connection;
+it is not negotiated automatically by legacy v1. The u32 length prefix
+and JSON safe-number profile remain encoding constraints, not WIT limits.
+Legacy wrappers preserve behavior. The caller must choose safe memory
+budgets; the typed verifier itself has no fixed fragment size.
