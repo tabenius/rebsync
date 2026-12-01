@@ -1,14 +1,15 @@
 //! Bounded subprocess execution with no shell interpolation.
+//! Standard library only, so the crate builds for every target; hosts
+//! without processes (wasm) fail at spawn time with an error.
 use anyhow::{Context, Result, bail};
 use std::{
     fs::File,
     io::{Read, Write},
     path::Path,
-    process::{Command, Stdio},
+    process::{Child, Command, ExitStatus, Stdio},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
-use wait_timeout::ChildExt;
 
 const LIMIT: usize = 16 * 1024 * 1024;
 #[derive(Debug)]
@@ -60,6 +61,23 @@ fn drain(mut reader: impl Read) -> std::io::Result<(Vec<u8>, bool)> {
     }
     Ok((kept, truncated))
 }
+/// Wait until the child exits or the deadline passes. Polls with a short
+/// backoff: fast Git calls return within a few milliseconds of exiting.
+fn wait_until(child: &mut Child, timeout: Duration) -> std::io::Result<Option<ExitStatus>> {
+    let deadline = Instant::now() + timeout;
+    let mut pause = Duration::from_millis(1);
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(Some(status));
+        }
+        let now = Instant::now();
+        if now >= deadline {
+            return Ok(None);
+        }
+        thread::sleep(pause.min(deadline - now));
+        pause = (pause * 2).min(Duration::from_millis(25));
+    }
+}
 pub fn run(cmd: &mut Command, timeout: u64, input: Option<&[u8]>) -> Result<Output> {
     cmd.stdout(Stdio::piped()).stderr(Stdio::null());
     cmd.stdin(if input.is_some() {
@@ -81,7 +99,7 @@ pub fn run(cmd: &mut Command, timeout: u64, input: Option<&[u8]>) -> Result<Outp
         let owned = bytes.to_vec();
         thread::spawn(move || stdin.write_all(&owned))
     });
-    let status = match child.wait_timeout(Duration::from_secs(timeout))? {
+    let status = match wait_until(&mut child, Duration::from_secs(timeout))? {
         Some(status) => status,
         None => {
             #[cfg(unix)]
