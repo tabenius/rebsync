@@ -32,7 +32,10 @@ impl RawPlacement {
     /// Resolve within a caller-authorized backend/domain, never a URL or
     /// arbitrary key provided by a placement record.
     fn resolve(&self, domain: &str, store: &str) -> Result<(ObjectKey, u64, u64)> {
-        ensure!(self.schema == "rbq.raw-placement.v1", "unknown placement schema");
+        ensure!(
+            self.schema == "rbq.raw-placement.v1",
+            "unknown placement schema"
+        );
         // Validate the opaque store ID using the same fixed-width grammar.
         ChunkRef::new(&self.store, self.chunk.sha256(), 1)?;
         ensure!(
@@ -41,11 +44,21 @@ impl RawPlacement {
         );
         match &self.location {
             Location::Loose => Ok((self.chunk.key()?, 0, self.chunk.size())),
-            Location::Pack { sha256, size, offset } => {
+            Location::Pack {
+                sha256,
+                size,
+                offset,
+            } => {
                 ChunkRef::new(domain, sha256, 1)?;
-                ensure!(*size > 0 && *size <= 1024 * MAX_CHUNK_BYTES, "invalid pack size");
+                ensure!(
+                    *size > 0 && *size <= 1024 * MAX_CHUNK_BYTES,
+                    "invalid pack size"
+                );
                 let end = offset.checked_add(self.chunk.size());
-                ensure!(end.is_some_and(|end| end <= *size), "pack slice out of bounds");
+                ensure!(
+                    end.is_some_and(|end| end <= *size),
+                    "pack slice out of bounds"
+                );
                 let key = ObjectKey::parse(&format!(
                     "cas/v1/domains/{domain}/packs/sha256/{}/{sha256}",
                     &sha256[..2]
@@ -65,7 +78,10 @@ impl RawPlacement {
     ) -> Result<Vec<u8>> {
         let (key, offset, object_size) = self.resolve(domain, store)?;
         ensure!(storage.capabilities().range_reads, "range reads required");
-        ensure!(storage.head(&key)?.size == object_size, "object size mismatch");
+        ensure!(
+            storage.head(&key)?.size == object_size,
+            "object size mismatch"
+        );
         let mut output = Vec::with_capacity(self.chunk.size() as usize);
         let mut hash = Sha256::new();
         let end = offset + self.chunk.size();
@@ -95,12 +111,7 @@ mod tests {
         RawPlacement {
             schema: "rbq.raw-placement.v1".into(),
             store: STORE.into(),
-            chunk: ChunkRef::new(
-                DOMAIN,
-                &format!("{:x}", Sha256::digest(b"hello")),
-                5,
-            )
-            .unwrap(),
+            chunk: ChunkRef::new(DOMAIN, &format!("{:x}", Sha256::digest(b"hello")), 5).unwrap(),
             location: Location::Pack {
                 sha256: format!("{:x}", Sha256::digest(b"xxhelloyy")),
                 size: 9,
