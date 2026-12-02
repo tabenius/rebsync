@@ -6,6 +6,7 @@ use std::{
     path::PathBuf,
 };
 mod artifacts_cli;
+mod ci_outputs_cli;
 mod completions;
 mod dash_cli;
 mod repos_cli;
@@ -136,6 +137,8 @@ enum Action {
     },
     /// Navigate authorized Dash artifacts using read-only private MCP tools (JSON).
     Artifacts(artifacts_cli::ArtifactArgs),
+    /// Verify local original CI output bytes using explicit CAS recipe bindings.
+    CiOutputs(ci_outputs_cli::CiOutputsArgs),
     /// Access your private Dash-hosted RBQ repository (JSON output, no local sync).
     Repository(repository_cli::RepositoryArgs),
     /// Pair this device with Dash (passkey-approved) and manage its credentials.
@@ -2682,6 +2685,7 @@ fn entry() -> Result<i32> {
                         | Action::Artifacts(_)
                         | Action::Evacuate { .. }
                         | Action::StreamRead(_)
+                        | Action::CiOutputs(_)
                 )
             ),
         cli.json,
@@ -2728,6 +2732,9 @@ fn entry() -> Result<i32> {
     }
     if let Some(Action::Dash(args)) = &cli.command {
         return dash_cli::run(args);
+    }
+    if let Some(Action::CiOutputs(args)) = &cli.command {
+        return ci_outputs_cli::run(args);
     }
     if let Some(Action::StreamRead(args)) = &cli.command {
         return stream_cli::run(args);
@@ -2845,7 +2852,7 @@ fn entry() -> Result<i32> {
             return binaries_action(&config.config, command, cli.json);
         }
         Some(Action::Term { command }) => return term_action(&config.config, command, cli.json),
-        Some(Action::Evacuate { .. }) | Some(Action::StreamRead(_)) => {
+        Some(Action::Evacuate { .. }) | Some(Action::StreamRead(_)) | Some(Action::CiOutputs(_)) => {
             unreachable!("handled before config")
         }
         Some(Action::Status {
