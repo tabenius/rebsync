@@ -4,6 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>RAGBAZ Rebeqah</title>
+<link rel="stylesheet" href="./operator-theme.css">
 <style>
   :root {
     --ink: #0e1621; --ink-2: #16212f; --ink-3: #1f2c3d; --line: #2a3a50;
@@ -11,6 +12,18 @@
     --ok: #5cc98a; --warn: #f0b04a; --bad: #ef6b6b;
     --radius: 14px;
   }
+  :root[data-ragbaz-theme="explorer"] {
+    --ink: var(--ragbaz-theme-bg); --ink-2: var(--ragbaz-theme-surface); --ink-3: var(--ragbaz-theme-raised);
+    --line: var(--ragbaz-theme-edge); --paper: var(--ragbaz-theme-ink); --muted: var(--ragbaz-theme-muted);
+    --amber: var(--ragbaz-theme-accent); --amber-2: var(--ragbaz-theme-accent);
+    --ok: var(--ragbaz-theme-good); --warn: var(--ragbaz-theme-accent); --bad: var(--ragbaz-theme-danger);
+  }
+  .theme-picker { margin-left: auto; display: grid; gap: 2px; font-size: .875rem; color: var(--muted); }
+  .theme-picker select {
+    min-height: 36px; border: 1px solid var(--line); border-radius: 6px; background: var(--ink-2);
+    color: var(--paper); font: inherit; padding: 3px 6px;
+  }
+  .theme-picker select:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: var(--ink); color: var(--paper);
     font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -107,6 +120,12 @@
   <header>
     <div class="mark">R</div>
     <div><h1><span>RAGBAZ</span> Rebeqah</h1><small id="version">rbq companion</small></div>
+    <label class="theme-picker">Theme
+      <select id="theme-picker">
+        <option value="original">Original</option>
+        <option value="explorer">Explorer</option>
+      </select>
+    </label>
   </header>
 
   <section id="sharing">
@@ -191,6 +210,20 @@
 import { copyText } from './ragbaz-dom.js';
 const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
 const $ = (s) => document.querySelector(s);
+const themePicker = $("#theme-picker");
+const themeKey = "rebeqah.operator.theme.v1";
+function applyTheme() {
+  if (themePicker.value === "explorer") document.documentElement.dataset.ragbazTheme = "explorer";
+  else delete document.documentElement.dataset.ragbazTheme;
+}
+try {
+  themePicker.value = localStorage.getItem(themeKey) === "explorer" ? "explorer" : "original";
+} catch {}
+applyTheme();
+themePicker.addEventListener("change", () => {
+  applyTheme();
+  try { localStorage.setItem(themeKey, themePicker.value); } catch {}
+});
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const bytes = (n) => {
   if (n == null) return "–";

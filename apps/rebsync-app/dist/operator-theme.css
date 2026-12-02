@@ -1,0 +1,63 @@
+/* Opt-in palette for operator surfaces. Removing the attribute restores host defaults. */
+[data-ragbaz-theme="explorer"] {
+  color-scheme: dark;
+  --ragbaz-theme-bg: #0e1621;
+  --ragbaz-theme-surface: #151f2c;
+  --ragbaz-theme-raised: #1b2838;
+  --ragbaz-theme-ink: #f4efe6;
+  --ragbaz-theme-muted: #a7b3c2;
+  --ragbaz-theme-edge: #465970;
+  --ragbaz-theme-accent: #f0b666;
+  --ragbaz-theme-accent-ink: #141a23;
+  --ragbaz-theme-good: #84d9ae;
+  --ragbaz-theme-danger: #f4a69e;
+  --ragbaz-theme-grid: #34455a;
+  --ragbaz-ink: var(--ragbaz-theme-ink);
+  --ragbaz-muted: var(--ragbaz-theme-muted);
+  --ragbaz-surface: var(--ragbaz-theme-surface);
+  --ragbaz-inset: var(--ragbaz-theme-bg);
+  --ragbaz-edge: var(--ragbaz-theme-edge);
+  --ragbaz-focus: var(--ragbaz-theme-accent);
+  --ragbaz-neutral-ink: #d3deeb;
+  --ragbaz-neutral-bg: #263547;
+  --ragbaz-active-ink: #b7d5ff;
+  --ragbaz-active-bg: #213854;
+  --ragbaz-warning-ink: var(--ragbaz-theme-accent);
+  --ragbaz-warning-bg: #382d20;
+  --ragbaz-danger-ink: var(--ragbaz-theme-danger);
+  --ragbaz-danger-bg: #462b32;
+  --ragbaz-success-ink: var(--ragbaz-theme-good);
+  --ragbaz-success-bg: #1b3830;
+  --ragbaz-merged-ink: #e3c9ff;
+  --ragbaz-merged-bg: #3b2d50;
+}
+
+[data-ragbaz-theme="explorer"] :is(.ragbaz-widget, .ragbaz-example) {
+  --card: var(--ragbaz-surface);
+  --card-foreground: var(--ragbaz-ink);
+  --border: var(--ragbaz-edge);
+  --widget-accent: var(--ragbaz-focus);
+  --widget-tint: var(--ragbaz-theme-raised);
+  background: var(--ragbaz-surface);
+  color: var(--ragbaz-ink);
+  border-color: var(--ragbaz-edge);
+}
+[data-ragbaz-theme="explorer"] .ragbaz-widget[data-kind] {
+  --widget-accent: var(--ragbaz-focus);
+  --widget-tint: var(--ragbaz-theme-raised);
+}
+[data-ragbaz-theme="explorer"] .ragbaz-widget { border-top-color: var(--widget-accent); }
+[data-ragbaz-theme="explorer"] :is(.ragbaz-widget-footer, .ragbaz-example-header, .ragbaz-example-note, .ragbaz-flow-group, .ragbaz-inspect) {
+  background: var(--ragbaz-theme-raised);
+  border-color: var(--ragbaz-edge);
+}
+[data-ragbaz-theme="explorer"] :is(.ragbaz-widget-content dt, .ragbaz-description, .ragbaz-snapshot, .ragbaz-widget-footer small, .ragbaz-example-label, .ragbaz-example-note) {
+  color: var(--ragbaz-muted);
+}
+[data-ragbaz-theme="explorer"] :is(.ragbaz-state, .ragbaz-priority) { color: var(--ragbaz-neutral-ink); background: var(--ragbaz-neutral-bg); }
+[data-ragbaz-theme="explorer"] .ragbaz-state[data-tone="active"] { color: var(--ragbaz-active-ink); background: var(--ragbaz-active-bg); }
+[data-ragbaz-theme="explorer"] :is(.ragbaz-state[data-tone="warning"], .ragbaz-demo, .ragbaz-attention, .ragbaz-priority[data-priority="high"]) { color: var(--ragbaz-warning-ink); background: var(--ragbaz-warning-bg); }
+[data-ragbaz-theme="explorer"] :is(.ragbaz-state[data-tone="danger"], .ragbaz-priority[data-priority="critical"]) { color: var(--ragbaz-danger-ink); background: var(--ragbaz-danger-bg); }
+[data-ragbaz-theme="explorer"] .ragbaz-state[data-tone="success"] { color: var(--ragbaz-success-ink); background: var(--ragbaz-success-bg); }
+[data-ragbaz-theme="explorer"] :is(.ragbaz-widget, .ragbaz-inspector) :focus-visible { outline-color: var(--ragbaz-focus); }
+[data-ragbaz-theme="explorer"] .fleet-card { background: var(--ragbaz-surface); border-color: var(--ragbaz-edge); }

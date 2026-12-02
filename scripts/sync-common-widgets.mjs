@@ -9,4 +9,5 @@ const lock = JSON.parse(await readFile(new URL('../common-widgets.lock.json', im
 const git = (...args) => execFileSync('git', ['-C', common, ...args], { encoding: 'utf8' }).trim();
 if (lock.repository !== 'tabenius/ragbaz-common' || git('rev-parse', 'HEAD') !== lock.commit || git('status', '--porcelain', '--untracked-files=all')) throw Error('Common widget source must match clean pinned checkout');
 await cp(resolve(common, 'src/widgets/dom.js'), 'apps/rebsync-app/dist/ragbaz-dom.js');
+await cp(resolve(common, 'src/widgets/operator-theme.css'), 'apps/rebsync-app/dist/operator-theme.css');
 console.log('Synced rebsync shared DOM widgets from', lock.commit);
