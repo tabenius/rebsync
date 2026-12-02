@@ -2852,7 +2852,9 @@ fn entry() -> Result<i32> {
             return binaries_action(&config.config, command, cli.json);
         }
         Some(Action::Term { command }) => return term_action(&config.config, command, cli.json),
-        Some(Action::Evacuate { .. }) | Some(Action::StreamRead(_)) | Some(Action::CiOutputs(_)) => {
+        Some(Action::Evacuate { .. })
+        | Some(Action::StreamRead(_))
+        | Some(Action::CiOutputs(_)) => {
             unreachable!("handled before config")
         }
         Some(Action::Status {
