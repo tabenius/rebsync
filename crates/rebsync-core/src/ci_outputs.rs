@@ -26,7 +26,9 @@ struct Output {
 
 fn hex(value: &str, len: usize) -> bool {
     value.len() == len
-        && value.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 /// The caller selects an authorized storage/domain and exact object-key ->
@@ -57,17 +59,30 @@ pub fn verify_ci_outputs(
             !output.key.is_empty()
                 && output.key.len() <= 1024
                 && !output.key.starts_with('/')
-                && !output.key.chars().any(|c| c.is_control() || c.is_whitespace())
-                && !output.key.split('/').any(|p| p.is_empty() || p == "." || p == "..")
+                && !output
+                    .key
+                    .chars()
+                    .any(|c| c.is_control() || c.is_whitespace())
+                && !output
+                    .key
+                    .split('/')
+                    .any(|p| p.is_empty() || p == "." || p == "..")
                 && keys.insert(output.key.as_str())
                 && hex(&output.sha256, 64),
             "invalid output descriptor"
         );
-        total = total.checked_add(output.size).ok_or_else(|| anyhow::anyhow!("size overflow"))?;
+        total = total
+            .checked_add(output.size)
+            .ok_or_else(|| anyhow::anyhow!("size overflow"))?;
     }
-    ensure!(total <= max_bytes.min(256 * 1024 * 1024), "verification budget exceeded");
     ensure!(
-        bindings.iter().all(|(key, id)| keys.contains(key.as_str()) && hex(id, 64)),
+        total <= max_bytes.min(256 * 1024 * 1024),
+        "verification budget exceeded"
+    );
+    ensure!(
+        bindings
+            .iter()
+            .all(|(key, id)| keys.contains(key.as_str()) && hex(id, 64)),
         "invalid recipe binding"
     );
     let store = RecipeStore::new(storage, domain)?;
