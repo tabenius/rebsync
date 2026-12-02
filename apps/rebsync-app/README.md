@@ -45,6 +45,9 @@ It is a Tauri 2 app. It is not part of the production Cargo workspace.
   seen, an active marker for the last 60 seconds, and request counts. It also
   shows rejected attempts, bytes in and out, its user agent and its last
   request.
+- **Themes.** Choose **Original** or **Explorer** in the header. The app
+  remembers the choice on this device. Both use the same local store and peer
+  controls.
 - **Free space.** Space is measured with `statvfs` on every volume the app can
   write to:
   - internal (private);
