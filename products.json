@@ -1,0 +1,82 @@
+{
+  "schema": "ragbaz.product/1",
+  "id": "ragbaz-repo-rebsync",
+  "title": "RAGBAZ Rebekah Sync",
+  "subtitle": "Local-first preservation and device-to-device exchange",
+  "description": "Use the rbq CLI to preserve work and exchange snapshots, and the Rebeqah Android app to carry an independent copy. Rebsync works across direct peer links and supports encrypted restic recovery to S3-compatible storage.",
+  "maturity": "alpha",
+  "license": "GPL-3.0-or-later",
+  "links": [
+    {
+      "kind": "download",
+      "label": "Download Rebeqah 0.2.8 APK",
+      "platform": "Android · universal APK · candidate",
+      "url": "https://github.com/tabenius/rebsync/releases/download/v0.2.8/rebeqah-0.2.8-universal-release.apk",
+      "sha256": "bc3eba2175debed461fc3a400a6be6a3961e3c76cf2c70b20dee41759e1468a8"
+    },
+    {
+      "kind": "download",
+      "label": "Download rbq 0.1.5 .deb",
+      "platform": "Debian / Ubuntu · amd64 · candidate",
+      "url": "https://github.com/tabenius/rebsync/releases/download/rbq-sync-v0.1.5/rbq_0.1.5_amd64.deb",
+      "sha256": "f58d9f680c89cc9c535712acee147d0eabd78fbfe7d33d49cf009953b4317224"
+    },
+    {
+      "kind": "download",
+      "label": "Download rbq 0.1.5 .deb",
+      "platform": "Debian / Ubuntu · arm64 · candidate",
+      "url": "https://github.com/tabenius/rebsync/releases/download/rbq-sync-v0.1.5/rbq_0.1.5_arm64.deb",
+      "sha256": "69482e5525f8361b5e826418491d3ab62cd3eb0e3792975686b5cc1eda2b2b1b"
+    },
+    {
+      "kind": "repository",
+      "label": "Add the RAGBAZ F-Droid repository",
+      "url": "https://ragbaz.cc/fdroid/repo?fingerprint=2960eb83ebfbe3ec561961b8dc97136d6b187d2410d00b8ff88678f77807d258"
+    },
+    {
+      "kind": "docs",
+      "label": "Download and installation guide",
+      "url": "https://ragbaz.cc/downloads"
+    },
+    {
+      "kind": "source",
+      "label": "Rebsync CLI and Android source",
+      "url": "https://github.com/tabenius/rebsync"
+    },
+    {
+      "kind": "docs",
+      "label": "Android companion guide",
+      "url": "https://github.com/tabenius/rebsync/tree/main/apps/rebsync-app"
+    },
+    {
+      "kind": "docs",
+      "label": "Encrypted S3 recovery runbook",
+      "url": "https://github.com/tabenius/rebsync/blob/main/docs/M1-ENCRYPTED-S3-RECOVERY.md"
+    }
+  ],
+  "installation": [
+    {
+      "text": "Linux via signed APT. Add the RAGBAZ archive key to a dedicated keyring, then install the rbq version available in the repository. The direct candidate above may be newer.",
+      "command": "(\n  set -e\n  key=$(mktemp)\n  trap 'rm -f -- \"$key\"' EXIT\n  curl -fsSLo \"$key\" https://ragbaz.cc/apt/ragbaz-archive-keyring.gpg\n  sudo install -m 0644 \"$key\" /usr/share/keyrings/ragbaz-archive-keyring.gpg\n  printf '%s\\n' 'deb [signed-by=/usr/share/keyrings/ragbaz-archive-keyring.gpg] https://ragbaz.cc/apt stable main' |\n    sudo tee /etc/apt/sources.list.d/ragbaz.list >/dev/null\n  sudo apt update\n  sudo apt install rbq\n)"
+    },
+    {
+      "text": "Linux from the direct download. Run dpkg --print-architecture to choose the right package, then run this command in the folder containing it. For arm64, replace amd64 with arm64.",
+      "command": "sudo apt install ./rbq_0.1.5_amd64.deb"
+    },
+    {
+      "text": "Android via F-Droid. Open Settings → Repositories, add the RAGBAZ repository using the pinned link above, refresh the repository, and install Rebeqah. Expected repository fingerprint 2960eb83ebfbe3ec561961b8dc97136d6b187d2410d00b8ff88678f77807d258."
+    },
+    {
+      "text": "Android from the direct download. Check the SHA-256 shown above, open the universal APK on your phone, and confirm the installation. Back up the app's local Rebsync store before replacing an installation signed with another key."
+    }
+  ],
+  "gettingStarted": [
+    {
+      "text": "Inspect the CLI and preview its actions on a local project.",
+      "command": "rbq --help\nrbq . --dry-run"
+    },
+    {
+      "text": "On Android, choose a local volume, enable Sharing on a trusted network, and use Pair a device to connect the CLI. Keep pairing codes private."
+    }
+  ]
+}
