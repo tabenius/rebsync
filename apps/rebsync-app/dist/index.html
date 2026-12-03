@@ -148,6 +148,10 @@
       <summary>Android support diagnostics (optional)</summary>
       <p>Send only the last pairing event, app version and CPU architecture to RAGBAZ support. No pairing code, credentials, device identifier, paths or source data. Requires a separate support code. No background reports or automatic retries.</p>
       <p id="diag-event" role="status">No pairing event recorded in this session.</p>
+      <button id="diag-check">Run offline storage check</button>
+      <button id="diag-copy">Copy local diagnostic report</button>
+      <button id="diag-clear">Clear diagnostic history</button>
+      <pre id="diag-output" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:18rem;overflow:auto" aria-live="polite"></pre>
       <label>Support code <input id="diag-code" type="password" maxlength="64" autocomplete="off" spellcheck="false" /></label>
       <button id="diag-send" disabled>Send one diagnostic report</button>
     </details>
@@ -345,12 +349,30 @@ function renderPaired(list, quic) {
 
 // ── Dash pairing ──
 let dashActive = null, dashTimer = null;
-let diagnosticEvent = null;
+let diagnosticEvent = null, diagnosticCheck = null;
+const diagnosticHistory = [];
+const diagnosticReport = () => JSON.stringify({schema:"rebeqah.local-report/v1",check:diagnosticCheck,events:diagnosticHistory}, null, 2);
+const showDiagnostics = () => { $("#diag-output").textContent = diagnosticReport(); };
 function recordDiagnostic(event) {
+  diagnosticHistory.push({at:new Date().toISOString(),event});
+  if (diagnosticHistory.length > 32) diagnosticHistory.shift();
+  showDiagnostics();
   diagnosticEvent = event;
   $("#diag-event").textContent = "Last event: " + event;
   $("#diag-send").disabled = false;
 }
+$("#diag-check").addEventListener("click", async () => {
+  const button=$("#diag-check"); button.disabled=true;
+  try { diagnosticCheck=await invoke("local_diagnostic_check"); showDiagnostics(); }
+  catch { toast("Local diagnostic check could not run."); }
+  finally {button.disabled=false;}
+});
+$("#diag-copy").addEventListener("click", () => copy(diagnosticReport(),"Local diagnostics"));
+$("#diag-clear").addEventListener("click", () => {
+  diagnosticHistory.length=0; diagnosticEvent=null; diagnosticCheck=null;
+  $("#diag-event").textContent="No pairing event recorded in this session.";
+  $("#diag-send").disabled=true; showDiagnostics();
+});
 $("#diag-send").addEventListener("click", async () => {
   if (!diagnosticEvent) return;
   const event = diagnosticEvent, code = $("#diag-code").value.trim();
