@@ -301,6 +301,61 @@ async fn dash_status(app: State<'_, App>) -> Result<DashStatus, String> {
     .await
 }
 
+/// Send one explicitly approved diagnostic report. No automatic retries,
+/// credentials, identifiers, arbitrary endpoint or free-text diagnostic data.
+#[tauri::command]
+async fn send_android_diagnostic(event: String, support_code: String) -> Result<(), String> {
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (event, support_code);
+        Err("Android diagnostics are available only in the Android app.".into())
+    }
+    #[cfg(target_os = "android")]
+    {
+        use std::time::{Duration, Instant};
+        static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+        if !matches!(
+            event.as_str(),
+            "pair_begin_failed" | "pair_pending_store_failed" | "pair_poll_failed"
+                | "pair_credential_store_failed" | "pair_succeeded"
+        ) {
+            return Err("Unknown diagnostic event.".into());
+        }
+        if support_code.len() != 64
+            || !support_code.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        {
+            return Err("Enter the operator-provided support code.".into());
+        }
+        {
+            let mut last = LAST.lock().map_err(|_| "Diagnostic rate limit unavailable")?;
+            if last.is_some_and(|t| t.elapsed() < Duration::from_secs(60)) {
+                return Err("At most one diagnostic attempt per minute.".into());
+            }
+            *last = Some(Instant::now());
+        }
+        tauri::async_runtime::spawn_blocking(move || {
+            let agent = rbq_native::wire::http::agent(
+                Duration::from_secs(5), Duration::from_secs(10)
+            );
+            let response = agent.post("https://dash.ragbaz.cc/api/telemetry/android/v1")
+                .set("Authorization", &format!("Bearer {support_code}"))
+                .set("Content-Type", "application/json")
+                .send_json(serde_json::json!({
+                    "schema": "rebeqah.diagnostics/v1",
+                    "event": event,
+                    "version": env!("CARGO_PKG_VERSION"),
+                    "arch": std::env::consts::ARCH
+                }))
+                .map_err(|_| "Support report refused or unavailable. No automatic retry.")?;
+            if response.status() == 204 {
+                Ok(())
+            } else {
+                Err("Unexpected support response.".into())
+            }
+        }).await.map_err(|_| "Diagnostic task failed".to_owned())?
+    }
+}
+
 /// Ask Dash to pair this phone. Returns the matching code and approval URL.
 #[tauri::command]
 async fn dash_pair_begin(
@@ -723,6 +778,7 @@ pub fn run() {
             paired_devices,
             unpair,
             dash_status,
+            send_android_diagnostic,
             dash_pair_begin,
             dash_pair_poll,
             dash_pair_cancel,
