@@ -34,6 +34,8 @@ class MainActivity : TauriActivity() {
     Os.setenv("RBQ_FILES_DIR", filesDir.absolutePath, true)
     publishVolumes()
     super.onCreate(savedInstanceState)
+    // Only the distinct, staff-distributed .debug package permits inspection.
+    android.webkit.WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG && packageName.endsWith(".debug"))
     val filter = IntentFilter().apply {
       addAction(Intent.ACTION_MEDIA_MOUNTED)
       addAction(Intent.ACTION_MEDIA_UNMOUNTED)
