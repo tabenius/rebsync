@@ -144,6 +144,17 @@
         <label class="check"><input type="checkbox" id="dash-read-only" /> read-only</label></div>
     </div>
     <div id="dash-pairing"></div>
+    <details class="small">
+      <summary>Android support diagnostics (optional)</summary>
+      <p>Send only the last pairing event, app version and CPU architecture to RAGBAZ support. No pairing code, credentials, device identifier, paths or source data. Requires a separate support code. No background reports or automatic retries.</p>
+      <p id="diag-event" role="status">No pairing event recorded in this session.</p>
+      <button id="diag-check">Run offline storage check</button>
+      <button id="diag-copy">Copy local diagnostic report</button>
+      <button id="diag-clear">Clear diagnostic history</button>
+      <pre id="diag-output" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:18rem;overflow:auto" aria-live="polite"></pre>
+      <label>Support code <input id="diag-code" type="password" maxlength="64" autocomplete="off" spellcheck="false" /></label>
+      <button id="diag-send" disabled>Send one diagnostic report</button>
+    </details>
     <ul class="clean" id="dash-credentials"></ul>
     <p class="muted small" id="dash-note">Credentials stay in this app's private storage. They are not encrypted
       at rest by the app; revoke one in Dash if this phone is lost.</p>
@@ -338,6 +349,41 @@ function renderPaired(list, quic) {
 
 // ── Dash pairing ──
 let dashActive = null, dashTimer = null;
+let diagnosticEvent = null, diagnosticCheck = null;
+const diagnosticHistory = [];
+const diagnosticReport = () => JSON.stringify({schema:"rebeqah.local-report/v1",check:diagnosticCheck,events:diagnosticHistory}, null, 2);
+const showDiagnostics = () => { $("#diag-output").textContent = diagnosticReport(); };
+function recordDiagnostic(event) {
+  diagnosticHistory.push({at:new Date().toISOString(),event});
+  if (diagnosticHistory.length > 32) diagnosticHistory.shift();
+  showDiagnostics();
+  diagnosticEvent = event;
+  $("#diag-event").textContent = "Last event: " + event;
+  $("#diag-send").disabled = false;
+}
+$("#diag-check").addEventListener("click", async () => {
+  const button=$("#diag-check"); button.disabled=true;
+  try { diagnosticCheck=await invoke("local_diagnostic_check"); showDiagnostics(); }
+  catch { toast("Local diagnostic check could not run."); }
+  finally {button.disabled=false;}
+});
+$("#diag-copy").addEventListener("click", () => copy(diagnosticReport(),"Local diagnostics"));
+$("#diag-clear").addEventListener("click", () => {
+  diagnosticHistory.length=0; diagnosticEvent=null; diagnosticCheck=null;
+  $("#diag-event").textContent="No pairing event recorded in this session.";
+  $("#diag-send").disabled=true; showDiagnostics();
+});
+$("#diag-send").addEventListener("click", async () => {
+  if (!diagnosticEvent) return;
+  const event = diagnosticEvent, code = $("#diag-code").value.trim();
+  if (!confirm("Send this event, app version and architecture to RAGBAZ support?")) return;
+  const button = $("#diag-send");
+  button.disabled = true;
+  $("#diag-code").value = "";
+  try { await invoke("send_android_diagnostic", { event, supportCode: code }); toast("Diagnostic report sent."); }
+  catch (e) { toast(String(e)); }
+  finally { button.disabled = false; }
+});
 const dashReports = {}; // credential id → last send report, kept across refreshes
 const dashWhen = (seconds) => new Date(seconds * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC";
 function renderDashPairing(p) {
@@ -380,10 +426,10 @@ function startDashPoll(p) {
   dashTimer = setInterval(async () => {
     try {
       const progress = await invoke("dash_pair_poll", { pairingId: p.pairing_id });
-      if (progress.credential) { toast("Paired with Dash"); stopDashPoll(); refresh(); }
+      if (progress.credential) { recordDiagnostic("pair_succeeded"); toast("Paired with Dash"); stopDashPoll(); refresh(); }
       else if (progress.state !== "pending" && progress.state !== "approved") { toast(`Pairing ${progress.state}`); stopDashPoll(); refresh(); }
       else if (progress.state === "approved" && $("#dash-wait")) $("#dash-wait").textContent = "Approved; collecting the credential…";
-    } catch (e) { toast(String(e)); stopDashPoll(); refresh(); }
+    } catch (e) { recordDiagnostic(String(e).includes("credential could not be stored") ? "pair_credential_store_failed" : "pair_poll_failed"); toast(String(e)); stopDashPoll(); refresh(); }
   }, 3000);
 }
 function stopDashPoll() { clearInterval(dashTimer); dashTimer = null; dashActive = null; renderDashPairing(null); }
@@ -393,7 +439,7 @@ $("#dash-pair").addEventListener("click", async () => {
     const p = await invoke("dash_pair_begin", { dash: $("#dash-url").value.trim(), label: $("#dash-label").value,
       readOnly: $("#dash-read-only").checked, days: 30 });
     startDashPoll(p);
-  } catch (e) { toast(String(e)); }
+  } catch (e) { recordDiagnostic(String(e).includes("could not keep the pending pairing") ? "pair_pending_store_failed" : "pair_begin_failed"); toast(String(e)); }
 });
 document.addEventListener("click", async (event) => {
   const d = event.target?.dataset ?? {};
