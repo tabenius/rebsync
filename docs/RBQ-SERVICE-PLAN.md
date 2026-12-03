@@ -94,6 +94,14 @@ Backend order:
 4. Headless Linux: explicitly selected owner-only credential files, with a
    `0700` directory and `0600` files, bounded no-symlink reads, atomic no-clobber
    creation, fsync, locking and crash recovery. This is **not encryption at rest**.
+5. Fleet Linux: the same owner-only files sealed with a wrapping key in OpenBao
+   Transit (`rbq-native` feature `openbao`). The host reads
+   `BAO_ADDR`/`VAULT_ADDR` and `BAO_TOKEN`/`VAULT_TOKEN` (or a token file) and
+   names the Transit mount and key; OpenBao stores the key, the host stores only
+   ciphertext and metadata. Associated data still binds a sealed secret to its
+   credential id, because Transit only accepts caller context for derived keys.
+   An unreachable OpenBao is `Unavailable` and a sealed one is `Locked`; there is
+   no plaintext fallback and no silent backend selection.
 
 Backend transactions must create metadata and secret together or leave a
 recoverable orphan, never a usable entry missing its policy. Updates use a

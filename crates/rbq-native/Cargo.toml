@@ -33,6 +33,10 @@ term = ["dep:tungstenite"]
 # Seal stored credentials with a key held in the desktop's Secret Service
 # (Linux only; pure Rust over D-Bus, no libdbus).
 secret-service = ["dep:keyring", "dep:chacha20poly1305"]
+# Seal stored credentials with an OpenBao Transit key, for fleet hosts whose
+# wrapping key lives in the shared secret manager. Offline: an unreachable or
+# sealed OpenBao is an error, never a plaintext fallback.
+openbao = ["dep:ureq"]
 # Unit protocol plus the native SQLite inbox and OS machine identity.
 unit-core = ["rebsync-core/unit-core", "dep:ragbaz-unit-core"]
 
