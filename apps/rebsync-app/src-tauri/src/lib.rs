@@ -301,6 +301,49 @@ async fn dash_status(app: State<'_, App>) -> Result<DashStatus, String> {
     .await
 }
 
+/// Exercise private file publication with synthetic bytes, not real secrets.
+#[tauri::command]
+async fn local_diagnostic_check(app: State<'_, App>) -> Result<serde_json::Value, String> {
+    let dir = app.internal.join("diagnostic-probe");
+    let store_available = app.dash.is_ok();
+    tauri::async_runtime::spawn_blocking(move || {
+        use rbq_native::credentials::files::{FileStore, create_private, read_private};
+        let result = (|| {
+            let store = FileStore::open(&dir)?;
+            let mut random = [0_u8; 16];
+            getrandom::fill(&mut random).map_err(|_| rbq_native::credentials::StoreError::Unavailable)?;
+            let name: String = random.iter().map(|b| format!("{b:02x}")).collect();
+            let path = store.dir().join(name);
+            create_private(&path, b"synthetic-diagnostic")?;
+            let result = read_private(&path);
+            let cleanup = std::fs::remove_file(&path);
+            if cleanup.is_err() {
+                return Err(rbq_native::credentials::StoreError::Unavailable);
+            }
+            if result? != b"synthetic-diagnostic" {
+                return Err(rbq_native::credentials::StoreError::Invalid);
+            }
+            Ok(())
+        })();
+        #[cfg(target_os = "android")]
+        let hardware_backed = android_keystore::KeystoreSealer::hardware_backed();
+        #[cfg(not(target_os = "android"))]
+        let hardware_backed: Option<bool> = None;
+        Ok(serde_json::json!({
+            "schema": "rebeqah.local-diagnostics/v1",
+            "version": env!("CARGO_PKG_VERSION"),
+            "arch": std::env::consts::ARCH,
+            "platform": std::env::consts::OS,
+            "credential_store_open": store_available,
+            "private_file_roundtrip": match result {
+                Ok(()) => "ok".to_owned(),
+                Err(error) => format!("{error:?}")
+            },
+            "keystore_hardware_backed": hardware_backed
+        }))
+    }).await.map_err(|_| "Local diagnostic task failed".to_owned())?
+}
+
 /// Send one explicitly approved diagnostic report. No automatic retries,
 /// credentials, identifiers, arbitrary endpoint or free-text diagnostic data.
 #[tauri::command]
@@ -778,6 +821,7 @@ pub fn run() {
             paired_devices,
             unpair,
             dash_status,
+            local_diagnostic_check,
             send_android_diagnostic,
             dash_pair_begin,
             dash_pair_poll,
