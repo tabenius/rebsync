@@ -16,8 +16,8 @@
 //! - The directory is `0700` and owned by this user; every entry is a `0600`
 //!   regular file owned by this user. Anything else is refused, not repaired.
 //! - One entry is one file holding the descriptor and the secret together, so
-//!   creation is atomic: written to a temporary file, fsynced, then hard-linked
-//!   into place, which never replaces an existing entry (no-clobber).
+//!   creation is atomic: written to a temporary file, fsynced, then published without replacing
+//!   an existing entry (hard link except on Android, where SELinux forbids it).
 //! - Disabling rewrites the entry with `disabled: true` and renames it over the
 //!   old one before reporting success, so no later use can see it enabled.
 //! - Reads never follow symlinks and are bounded in size.
@@ -302,13 +302,47 @@ fn sync_dir(dir: &Path) {
     }
 }
 
+// Android's ordinary app SELinux domains cannot create hard links. Use the
+// kernel's atomic no-replace rename instead. The direct syscall avoids a
+// dependency on the API-30 bionic renameat2 symbol (our minSdk is 24).
+// Never fall back to a plain rename: that could replace another credential.
+#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
+fn rename_noreplace(from: &Path, to: &Path) -> std::io::Result<()> {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    let from = CString::new(from.as_os_str().as_bytes())
+        .map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
+    let to = CString::new(to.as_os_str().as_bytes())
+        .map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
+    // SAFETY: both paths are live, NUL-terminated strings. The kernel copies
+    // them during the syscall. RENAME_NOREPLACE prevents replacing any target.
+    let result = unsafe {
+        libc::syscall(
+            libc::SYS_renameat2,
+            libc::AT_FDCWD,
+            from.as_ptr(),
+            libc::AT_FDCWD,
+            to.as_ptr(),
+            1_u32, // RENAME_NOREPLACE
+        )
+    };
+    if result == 0 {
+        Ok(())
+    } else {
+        Err(std::io::Error::last_os_error())
+    }
+}
+
 /// Create `path` with `bytes`, owner-only, atomically and never replacing it.
 pub fn create_private(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
     let dir = path.parent().ok_or(StoreError::Invalid)?;
     let temporary = write_temporary(dir, bytes)?;
-    let linked = fs::hard_link(&temporary, path);
+    #[cfg(target_os = "android")]
+    let published = rename_noreplace(&temporary, path);
+    #[cfg(not(target_os = "android"))]
+    let published = fs::hard_link(&temporary, path);
     let _ = fs::remove_file(&temporary);
-    linked.map_err(io_error)?;
+    published.map_err(io_error)?;
     sync_dir(dir);
     Ok(())
 }
@@ -415,6 +449,21 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let store = FileStore::open(&root.path().join("credentials")).unwrap();
         (root, store)
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn android_publication_primitive_is_atomic_and_never_replaces() {
+        let root = tempfile::tempdir().unwrap();
+        let target = root.path().join("credential.json");
+        let first = write_temporary(root.path(), b"first").unwrap();
+        rename_noreplace(&first, &target).unwrap();
+        assert!(!first.exists());
+        let second = write_temporary(root.path(), b"second").unwrap();
+        let error = rename_noreplace(&second, &target).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(&target).unwrap(), b"first");
+        assert_eq!(fs::read(&second).unwrap(), b"second");
     }
 
     #[test]

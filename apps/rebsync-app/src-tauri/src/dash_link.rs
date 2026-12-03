@@ -85,7 +85,16 @@ impl DashLink {
         }
         let pending = pairing::begin(&dash, label.trim(), &scopes, days * 86_400)
             .map_err(|e| format!("{e:#}"))?;
-        self.pending.save(&pending).map_err(|e| format!("{e:#}"))?;
+        if let Err(error) = self.pending.save(&pending) {
+            // Dash has already accepted the request. Do not leave an
+            // approvable request behind when we cannot retain its claim nonce.
+            return Err(match pairing::cancel(&dash, &pending) {
+                Ok(_) => format!("{error:#}; the pairing was cancelled at Dash. Try again."),
+                Err(_) => format!(
+                    "{error:#}; Dash could not be reached to cancel the request. Do not approve it; let it expire."
+                ),
+            });
+        }
         Ok(pending.summary())
     }
 
