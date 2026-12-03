@@ -3,3 +3,7 @@
 /.rebeqah/
 __pycache__/
 /.wrangler/
+
+# Local deploy environment and generated release output.
+.env.local
+/dist/
