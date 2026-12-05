@@ -1,0 +1,60 @@
+name: Staff Android developer APK
+on:
+  push:
+    branches: ['staff/android-developer-build']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: staff-android
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - name: SDK
+        run: |
+          sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.2.12479018"
+      - name: Build debug APK
+        working-directory: apps/rebsync-app
+        run: |
+          export NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          npm ci
+          npx tauri android build --debug --apk --target aarch64 --target x86_64
+      - name: Verify and stage
+        run: |
+          set -euo pipefail
+          apk=apps/rebsync-app/src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
+          tools="$ANDROID_HOME/build-tools/37.0.0"
+          "$tools/apksigner" verify --print-certs "$apk"
+          "$tools/aapt" dump badging "$apk" | grep -F "package: name='com.tabenius.rebeqah.debug'"
+          "$tools/aapt" dump badging "$apk" | grep -F application-debuggable
+          mkdir -p staff-dist
+          cp "$apk" staff-dist/rebeqah-developer.apk
+          cd staff-dist
+          sha256sum rebeqah-developer.apk > SHA256SUMS
+      - name: Publish to private staff bucket
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.STAFF_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.STAFF_R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.STAFF_R2_ENDPOINT }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          set -euo pipefail
+          test -n "$AWS_ACCESS_KEY_ID" && test -n "$AWS_SECRET_ACCESS_KEY" && test -n "$R2_ENDPOINT"
+          aws --endpoint-url "$R2_ENDPOINT" s3 cp staff-dist/rebeqah-developer.apk "s3://ragbaz-staff-builds/android/$GITHUB_SHA/rebeqah-developer.apk" --content-type application/vnd.android.package-archive
+          aws --endpoint-url "$R2_ENDPOINT" s3 cp staff-dist/SHA256SUMS "s3://ragbaz-staff-builds/android/$GITHUB_SHA/SHA256SUMS"
+          printf '{"commit":"%s"}\n' "$GITHUB_SHA" > staff-dist/current.json
+          aws --endpoint-url "$R2_ENDPOINT" s3 cp staff-dist/current.json s3://ragbaz-staff-builds/android/current.json --content-type application/json
