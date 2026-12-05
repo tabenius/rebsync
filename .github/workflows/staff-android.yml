@@ -54,7 +54,7 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$AWS_ACCESS_KEY_ID" && test -n "$AWS_SECRET_ACCESS_KEY" && test -n "$R2_ENDPOINT"
-          aws --endpoint-url "$R2_ENDPOINT" s3 cp staff-dist/rebeqah-developer.apk "s3://ragbaz-staff-builds/android/$GITHUB_SHA/rebeqah-developer.apk" --content-type application/vnd.android.package-archive
-          aws --endpoint-url "$R2_ENDPOINT" s3 cp staff-dist/SHA256SUMS "s3://ragbaz-staff-builds/android/$GITHUB_SHA/SHA256SUMS"
+          aws --endpoint-url "$R2_ENDPOINT" s3 cp staff-dist/rebeqah-developer.apk "s3://ragbaz-staff-builds-weur/android/$GITHUB_SHA/rebeqah-developer.apk" --content-type application/vnd.android.package-archive
+          aws --endpoint-url "$R2_ENDPOINT" s3 cp staff-dist/SHA256SUMS "s3://ragbaz-staff-builds-weur/android/$GITHUB_SHA/SHA256SUMS"
           printf '{"commit":"%s"}\n' "$GITHUB_SHA" > staff-dist/current.json
-          aws --endpoint-url "$R2_ENDPOINT" s3 cp staff-dist/current.json s3://ragbaz-staff-builds/android/current.json --content-type application/json
+          aws --endpoint-url "$R2_ENDPOINT" s3 cp staff-dist/current.json s3://ragbaz-staff-builds-weur/android/current.json --content-type application/json
