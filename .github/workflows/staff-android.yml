@@ -13,6 +13,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
+      - name: Check private staff publishing configuration
+        env:
+          STAFF_R2_ACCESS_KEY_ID: ${{ secrets.STAFF_R2_ACCESS_KEY_ID }}
+          STAFF_R2_SECRET_ACCESS_KEY: ${{ secrets.STAFF_R2_SECRET_ACCESS_KEY }}
+          STAFF_R2_ENDPOINT: ${{ secrets.STAFF_R2_ENDPOINT }}
+        run: |
+          set -eu
+          for name in STAFF_R2_ACCESS_KEY_ID STAFF_R2_SECRET_ACCESS_KEY STAFF_R2_ENDPOINT; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing $name for private staff APK publication"
+              missing=true
+            fi
+          done
+          [[ ${missing:-false} == false ]]
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -53,7 +67,6 @@ jobs:
           AWS_DEFAULT_REGION: auto
         run: |
           set -euo pipefail
-          test -n "$AWS_ACCESS_KEY_ID" && test -n "$AWS_SECRET_ACCESS_KEY" && test -n "$R2_ENDPOINT"
           aws --endpoint-url "$R2_ENDPOINT" s3 cp staff-dist/rebeqah-developer.apk "s3://ragbaz-staff-builds-weur/android/$GITHUB_SHA/rebeqah-developer.apk" --content-type application/vnd.android.package-archive
           aws --endpoint-url "$R2_ENDPOINT" s3 cp staff-dist/SHA256SUMS "s3://ragbaz-staff-builds-weur/android/$GITHUB_SHA/SHA256SUMS"
           printf '{"commit":"%s"}\n' "$GITHUB_SHA" > staff-dist/current.json
