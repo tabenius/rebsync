@@ -26,7 +26,7 @@ jobs:
           targets: aarch64-linux-android,x86_64-linux-android
       - name: SDK
         run: |
-          sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.2.12479018"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.2.12479018"
       - name: Build debug APK
         working-directory: apps/rebsync-app
         run: |
