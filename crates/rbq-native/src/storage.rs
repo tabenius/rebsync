@@ -363,6 +363,20 @@ mod object_store_fs {
             Ok(found)
         }
 
+        fn object_totals(&self) -> Result<(u64, u64), StorageError> {
+            self.guard("")?;
+            self.runtime.block_on(async {
+                let mut stream = self.store.list(None);
+                let mut count = 0;
+                let mut bytes = 0;
+                while let Some(meta) = stream.try_next().await.map_err(map_object_store_error)? {
+                    count += 1;
+                    bytes += meta.size;
+                }
+                Ok((count, bytes))
+            })
+        }
+
         fn delete(&self, key: &ObjectKey) -> Result<(), StorageError> {
             self.guard(key.as_str())?;
             let path = Self::path(key)?;
@@ -539,6 +553,16 @@ mod tests {
         assert_eq!(storage.get(&key).unwrap(), b"first");
         // No probe files are left in the root.
         assert!(storage.list_prefix("", 0).unwrap().len() == 1);
+    }
+
+    #[test]
+    fn object_totals_include_nested_and_empty_objects() {
+        let (_directory, storage) = adapter();
+        assert_eq!(storage.object_totals().unwrap(), (0, 0));
+        for (key, bytes) in [("root", &b"abc"[..]), ("nested/empty", &b""[..])] {
+            storage.put(&ObjectKey::parse(key).unwrap(), bytes).unwrap();
+        }
+        assert_eq!(storage.object_totals().unwrap(), (2, 3));
     }
 
     #[test]
