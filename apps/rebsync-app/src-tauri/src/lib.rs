@@ -470,7 +470,6 @@ struct Overview {
     capabilities: serde_json::Value,
     objects: u64,
     object_bytes: u64,
-    objects_truncated: bool,
     mneme: Option<serde_json::Value>,
     layers: Vec<serde_json::Value>,
     moving: MoveStatus,
@@ -482,7 +481,7 @@ fn overview(app: State<'_, App>) -> Result<Overview, String> {
     let settings = app.settings.lock().map_err(|_| "settings lock")?.clone();
     let storage = app.storage.read().map_err(|_| "storage lock")?.clone();
     let caps = storage.capabilities();
-    let listing = storage.list_prefix("", 50_000).unwrap_or_default();
+    let (objects, object_bytes) = storage.object_totals().map_err(|error| error.to_string())?;
     let peer_port = app
         .peer
         .lock()
@@ -546,9 +545,8 @@ fn overview(app: State<'_, App>) -> Result<Overview, String> {
             "owner_only_permissions": caps.owner_only_permissions,
             "durable_publication": caps.durable_publication,
         }),
-        objects: listing.len() as u64,
-        object_bytes: listing.iter().map(|m| m.size).sum(),
-        objects_truncated: listing.len() == 50_000,
+        objects,
+        object_bytes,
         mneme,
         layers,
         moving: app.moving.lock().map(|m| m.clone()).unwrap_or_default(),

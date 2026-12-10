@@ -223,10 +223,9 @@ const copy = async (text, what) => {
 };
 
 let revealed = null;
-let lastOverview = null;
+let moveInProgress = false;
 
 function renderOverview(o) {
-  lastOverview = o;
   $("#version").textContent = `rbq companion · v${o.app_version}`;
   $("#share-toggle").checked = o.sharing;
   $("#share-on").hidden = !o.sharing;
@@ -276,12 +275,13 @@ function renderOverview(o) {
       <div class="muted small">${c.requests} requests · ↓${bytes(c.bytes_in)} ↑${bytes(c.bytes_out)} · <span class="mono">${esc(c.last_request)}</span></div>
       ${c.user_agent ? `<div class="muted small mono">${esc(c.user_agent)}</div>` : ""}
     </li>`).join("") : `<li class="muted small">${o.sharing ? "Waiting for peers…" : "No peers yet. Turn on sharing first."}</li>`;
-  $("#objects").textContent = o.objects.toLocaleString() + (o.objects_truncated ? "+" : "");
+  $("#objects").textContent = o.objects.toLocaleString();
   $("#object-bytes").textContent = bytes(o.object_bytes);
   $("#root").textContent = o.data_root;
   $("#warnings").innerHTML = o.warnings.map((w) => `<div class="note">${esc(w)}</div>`).join("");
   const m = o.moving;
   const busy = ["scanning", "copying", "verifying", "switching", "cleaning"].includes(m.phase);
+  moveInProgress = busy;
   const box = $("#move-progress");
   if (m.phase && m.phase !== "idle") {
     box.hidden = false;
@@ -422,17 +422,20 @@ function renderDash(status) {
 }
 function startDashPoll(p) {
   dashActive = p; renderDashPairing(p);
-  clearInterval(dashTimer);
-  dashTimer = setInterval(async () => {
+  clearTimeout(dashTimer);
+  async function poll() {
     try {
       const progress = await invoke("dash_pair_poll", { pairingId: p.pairing_id });
+      if (dashActive !== p) return;
       if (progress.credential) { recordDiagnostic("pair_succeeded"); toast("Paired with Dash"); stopDashPoll(); refresh(); }
       else if (progress.state !== "pending" && progress.state !== "approved") { toast(`Pairing ${progress.state}`); stopDashPoll(); refresh(); }
       else if (progress.state === "approved" && $("#dash-wait")) $("#dash-wait").textContent = "Approved; collecting the credential…";
-    } catch (e) { recordDiagnostic(String(e).includes("credential could not be stored") ? "pair_credential_store_failed" : "pair_poll_failed"); toast(String(e)); stopDashPoll(); refresh(); }
-  }, 3000);
+    } catch (e) { if (dashActive !== p) return; recordDiagnostic(String(e).includes("credential could not be stored") ? "pair_credential_store_failed" : "pair_poll_failed"); toast(String(e)); stopDashPoll(); refresh(); }
+    if (dashActive === p) dashTimer = setTimeout(poll, 3000);
+  }
+  dashTimer = setTimeout(poll, 3000);
 }
-function stopDashPoll() { clearInterval(dashTimer); dashTimer = null; dashActive = null; renderDashPairing(null); }
+function stopDashPoll() { clearTimeout(dashTimer); dashTimer = null; dashActive = null; renderDashPairing(null); }
 $("#dash-pair").addEventListener("click", async () => {
   if (dashActive) return toast("A pairing is already waiting for approval");
   try {
@@ -468,16 +471,31 @@ document.addEventListener("click", async (event) => {
   } catch (e) { toast(String(e)); }
 });
 
-async function refresh() {
+let refreshTask = null;
+let refreshRequested = false;
+function refresh() {
+  refreshRequested = true;
+  if (!refreshTask) {
+    refreshTask = (async () => {
+      try {
+        do {
+          refreshRequested = false;
+          await refreshOnce();
+        } while (refreshRequested);
+      } finally { refreshTask = null; }
+    })();
+  }
+  return refreshTask;
+}
+
+async function refreshOnce() {
   try {
     const [o, v, paired, dash] = await Promise.all([invoke("overview"), invoke("volumes"), invoke("paired_devices"),
       invoke("dash_status").catch((e) => ({ error: String(e), pending: [], credentials: [] }))]);
     renderOverview(o); renderVolumes(v); renderPaired(paired, o.quic_peer_id != null); renderDash(dash);
     if (dash.error) $("#dash-note").textContent = `Dash pairing is unavailable: ${dash.error}`;
     else if (dash.protection) $("#dash-note").textContent = `${dash.protection} Revoke a credential in Dash if this phone is lost.`;
-    if (lastOverview) document.querySelectorAll("[data-move]").forEach((b) => {
-      const m = lastOverview.moving; b.disabled = ["scanning","copying","verifying","switching","cleaning"].includes(m.phase);
-    });
+    document.querySelectorAll("[data-move]").forEach(b => { b.disabled = moveInProgress || b.dataset.current === "1"; });
     return true;
   } catch (e) { toast(String(e)); return false; }
 }
@@ -548,7 +566,21 @@ refresh().finally(() => {
   // Keep the splash visible briefly so the hand-off from the native splash is smooth.
   setTimeout(() => $("#splash").classList.add("hide"), Math.max(0, 1100 - (Date.now() - started)));
 });
-setInterval(() => { if (!document.hidden) refresh(); }, 2000);
+let refreshTimer;
+function scheduleRefresh() {
+  clearTimeout(refreshTimer);
+  if (!document.hidden) {
+    refreshTimer = setTimeout(async () => {
+      if (!refreshTask) await refresh();
+      scheduleRefresh();
+    }, moveInProgress ? 2000 : 15000);
+  }
+}
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) refresh();
+  scheduleRefresh();
+});
+scheduleRefresh();
 </script>
 </body>
 </html>

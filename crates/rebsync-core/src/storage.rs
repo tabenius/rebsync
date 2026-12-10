@@ -190,6 +190,15 @@ pub trait ObjectStorage: Send + Sync {
     /// by key. `limit` of zero means "no explicit limit".
     fn list_prefix(&self, prefix: &str, limit: usize) -> Result<Vec<ObjectMeta>, StorageError>;
 
+    /// Count objects and stored bytes without requiring a sorted result.
+    fn object_totals(&self) -> Result<(u64, u64), StorageError> {
+        let objects = self.list_prefix("", 0)?;
+        Ok((
+            objects.len() as u64,
+            objects.iter().map(|object| object.size).sum(),
+        ))
+    }
+
     /// Deletion is available to storage policy and administration. Callers must
     /// not use it to propagate repository deletions between peers.
     fn delete(&self, key: &ObjectKey) -> Result<(), StorageError>;
