@@ -16,8 +16,11 @@
 //! - The directory is `0700` and owned by this user; every entry is a `0600`
 //!   regular file owned by this user. Anything else is refused, not repaired.
 //! - One entry is one file holding the descriptor and the secret together, so
-//!   creation is atomic: written to a temporary file, fsynced, then published without replacing
-//!   an existing entry (hard link except on Android, where SELinux forbids it).
+//!   creation never replaces an existing entry (no-clobber): written to a
+//!   temporary file, fsynced, then published by hard link or, where that is
+//!   refused (Android SELinux, some filesystems), by `renameat2` with
+//!   `RENAME_NOREPLACE`. Both are atomic. If neither is available the entry
+//!   is created exclusively in place, which is not atomic; see `create_private`.
 //! - Disabling rewrites the entry with `disabled: true` and renames it over the
 //!   old one before reporting success, so no later use can see it enabled.
 //! - Reads never follow symlinks and are bounded in size.
@@ -302,14 +305,81 @@ fn sync_dir(dir: &Path) {
     }
 }
 
-// Android's ordinary app SELinux domains cannot create hard links. Use the
-// kernel's atomic no-replace rename instead. The direct syscall avoids a
-// dependency on the API-30 bionic renameat2 symbol (our minSdk is 24).
+// Publishing a new entry: three ways, tried in order. Every way refuses to
+// replace an existing entry; "already exists" stops the chain at once and is
+// reported as a conflict. Any other failure (a policy, filesystem or kernel
+// that does not allow that way) moves on to the next.
+//
+// 1. Hard link of the fsynced temporary: atomic and no-clobber. The ordinary
+//    way everywhere, but ordinary Android app SELinux domains refuse it, as do
+//    some filesystems (FAT, some FUSE mounts).
+// 2. Linux/Android `renameat2(RENAME_NOREPLACE)` of the temporary: atomic and
+//    no-clobber. Called by number, because bionic only gained the wrapper in
+//    API 30 (our minSdk is 24). See `renameat2_allowed` for Android 8–10.
+//    Filesystems without no-replace renames return EINVAL.
+// 3. Exclusive create (`O_CREAT|O_EXCL|O_NOFOLLOW`, 0600) of the entry
+//    itself, then write and fsync: still never replaces anything, but not
+//    atomic. A concurrent reader can briefly see a short entry, and a crash
+//    mid-write leaves one. `load` refuses short entries as Invalid and `list`
+//    skips them, so a torn entry is never used, only left to be removed.
+//
 // Never fall back to a plain rename: that could replace another credential.
-#[cfg(any(target_os = "android", all(test, target_os = "linux")))]
+
+/// Try each way in order until one publishes. Returns which one did.
+fn publish_first(
+    attempts: &mut [&mut dyn FnMut() -> std::io::Result<()>],
+) -> Result<usize, StoreError> {
+    let mut last = None;
+    for (index, attempt) in attempts.iter_mut().enumerate() {
+        match attempt() {
+            Ok(()) => return Ok(index),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                return Err(StoreError::Conflict);
+            }
+            Err(error) => last = Some(error),
+        }
+    }
+    Err(last.map(io_error).unwrap_or(StoreError::Unavailable))
+}
+
+/// Android 8–10 app seccomp filters do not allow `renameat2`, and a filtered
+/// syscall kills the app (SIGSYS) instead of returning ENOSYS. Android 11
+/// (API 30) allows it, and Android 7 has no app seccomp filter at all.
+#[cfg(target_os = "android")]
+fn renameat2_allowed() -> bool {
+    static ALLOWED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ALLOWED.get_or_init(|| {
+        let mut value = [0 as libc::c_char; 92]; // PROP_VALUE_MAX
+        // SAFETY: the name is NUL-terminated and value is PROP_VALUE_MAX bytes,
+        // the most __system_property_get writes, including its NUL.
+        let length = unsafe {
+            libc::__system_property_get(c"ro.build.version.sdk".as_ptr(), value.as_mut_ptr())
+        };
+        if length <= 0 {
+            return false; // Unknown: do not risk SIGSYS; the third way remains.
+        }
+        // SAFETY: __system_property_get NUL-terminates what it writes.
+        let sdk = unsafe { std::ffi::CStr::from_ptr(value.as_ptr()) }
+            .to_str()
+            .ok()
+            .and_then(|text| text.trim().parse::<u32>().ok());
+        matches!(sdk, Some(level) if !(26..30).contains(&level))
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn renameat2_allowed() -> bool {
+    true
+}
+
+/// Atomically rename `from` to `to`, failing with AlreadyExists if `to` exists.
+#[cfg(any(target_os = "linux", target_os = "android"))]
 fn rename_noreplace(from: &Path, to: &Path) -> std::io::Result<()> {
     use std::ffi::CString;
     use std::os::unix::ffi::OsStrExt;
+    if !renameat2_allowed() {
+        return Err(std::io::ErrorKind::Unsupported.into());
+    }
     let from = CString::new(from.as_os_str().as_bytes())
         .map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
     let to = CString::new(to.as_os_str().as_bytes())
@@ -333,16 +403,42 @@ fn rename_noreplace(from: &Path, to: &Path) -> std::io::Result<()> {
     }
 }
 
-/// Create `path` with `bytes`, owner-only, atomically and never replacing it.
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
+fn rename_noreplace(_from: &Path, _to: &Path) -> std::io::Result<()> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
+
+/// Create `path` owner-only with `bytes`, never replacing it. Not atomic.
+fn write_exclusive(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600).custom_flags(libc::O_NOFOLLOW);
+    }
+    let mut file = options.open(path)?;
+    if let Err(error) = file.write_all(bytes).and_then(|_| file.sync_all()) {
+        // We created it, so removing it cannot lose anyone else's entry.
+        let _ = fs::remove_file(path);
+        return Err(error);
+    }
+    Ok(())
+}
+
+/// Create `path` with `bytes`, owner-only and never replacing it: atomically
+/// by the first two ways, and by the third if neither is available here.
 pub fn create_private(path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
     let dir = path.parent().ok_or(StoreError::Invalid)?;
     let temporary = write_temporary(dir, bytes)?;
-    #[cfg(target_os = "android")]
-    let published = rename_noreplace(&temporary, path);
-    #[cfg(not(target_os = "android"))]
-    let published = fs::hard_link(&temporary, path);
+    let published = publish_first(&mut [
+        &mut || fs::hard_link(&temporary, path),
+        &mut || rename_noreplace(&temporary, path),
+        &mut || write_exclusive(path, bytes),
+    ]);
+    // Gone already if the rename published it.
     let _ = fs::remove_file(&temporary);
-    published.map_err(io_error)?;
+    published?;
     sync_dir(dir);
     Ok(())
 }
@@ -451,19 +547,82 @@ mod tests {
         (root, store)
     }
 
-    #[cfg(target_os = "linux")]
+    /// Each way on its own publishes the bytes and never replaces an entry.
     #[test]
-    fn android_publication_primitive_is_atomic_and_never_replaces() {
-        let root = tempfile::tempdir().unwrap();
-        let target = root.path().join("credential.json");
-        let first = write_temporary(root.path(), b"first").unwrap();
-        rename_noreplace(&first, &target).unwrap();
-        assert!(!first.exists());
-        let second = write_temporary(root.path(), b"second").unwrap();
-        let error = rename_noreplace(&second, &target).unwrap_err();
-        assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
-        assert_eq!(fs::read(&target).unwrap(), b"first");
-        assert_eq!(fs::read(&second).unwrap(), b"second");
+    fn every_publication_way_is_no_clobber() {
+        type Way = fn(&Path, &Path, &[u8]) -> std::io::Result<()>;
+        let ways: [(&str, Way); 3] = [
+            ("hard link", |from, to, _| fs::hard_link(from, to)),
+            ("renameat2", |from, to, _| rename_noreplace(from, to)),
+            ("exclusive write", |_, to, bytes| write_exclusive(to, bytes)),
+        ];
+        for (name, way) in ways {
+            if name == "renameat2" && !cfg!(any(target_os = "linux", target_os = "android")) {
+                continue;
+            }
+            let root = tempfile::tempdir().unwrap();
+            let target = root.path().join("credential.json");
+            let first = write_temporary(root.path(), b"first").unwrap();
+            way(&first, &target, b"first").unwrap_or_else(|e| panic!("{name}: {e}"));
+            let second = write_temporary(root.path(), b"second").unwrap();
+            let error = way(&second, &target, b"second").unwrap_err();
+            assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists, "{name}");
+            assert_eq!(fs::read(&target).unwrap(), b"first", "{name}");
+            assert_eq!(fs::read(&second).unwrap(), b"second", "{name}");
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let mode = fs::metadata(&target).unwrap().permissions().mode();
+                assert_eq!(mode & 0o777, 0o600, "{name}");
+            }
+        }
+    }
+
+    #[test]
+    fn publication_falls_back_until_a_way_works() {
+        let tried = std::cell::RefCell::new(Vec::new());
+        let published = publish_first(&mut [
+            &mut || {
+                tried.borrow_mut().push(0);
+                Err(std::io::Error::from_raw_os_error(libc::EACCES)) // SELinux
+            },
+            &mut || {
+                tried.borrow_mut().push(1);
+                Err(std::io::Error::from_raw_os_error(libc::EINVAL)) // filesystem
+            },
+            &mut || {
+                tried.borrow_mut().push(2);
+                Ok(())
+            },
+        ]);
+        assert_eq!(published.unwrap(), 2);
+        assert_eq!(*tried.borrow(), [0, 1, 2]);
+    }
+
+    #[test]
+    fn an_existing_entry_stops_the_fallback_chain() {
+        let later_tried = std::cell::Cell::new(false);
+        let published = publish_first(&mut [
+            &mut || Err(std::io::ErrorKind::AlreadyExists.into()),
+            &mut || {
+                later_tried.set(true);
+                Ok(())
+            },
+        ]);
+        assert!(matches!(published, Err(StoreError::Conflict)));
+        assert!(
+            !later_tried.get(),
+            "a later way must not run after a conflict"
+        );
+    }
+
+    #[test]
+    fn every_way_failing_reports_the_last_failure() {
+        let published = publish_first(&mut [
+            &mut || Err(std::io::ErrorKind::Unsupported.into()),
+            &mut || Err(std::io::ErrorKind::PermissionDenied.into()),
+        ]);
+        assert!(matches!(published, Err(StoreError::Denied)));
     }
 
     #[test]
