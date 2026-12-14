@@ -259,3 +259,19 @@ fn a_read_only_credential_cannot_send() {
     assert!(refused.contains("Append"), "{refused}");
     assert!(fake.lock().unwrap().objects.is_empty(), "refused before any request");
 }
+
+
+#[test]
+fn failed_local_pending_write_cancels_the_server_request() {
+    let (dash, fake) = fake_dash();
+    let dir = tempfile::tempdir().unwrap();
+    let link = DashLink::open(dir.path(), None).unwrap();
+    // Simulate local storage disappearing after the store was opened.
+    std::fs::remove_dir(dir.path().join("dash-credentials/pending")).unwrap();
+    let error = link.begin(&dash, "phone", false, 1).unwrap_err();
+    assert!(error.contains("could not keep the pending pairing"), "{error}");
+    assert!(error.contains("cancelled at Dash"), "{error}");
+    assert!(fake.lock().unwrap().cancelled);
+    assert!(link.pending().is_empty());
+    assert!(link.credentials().unwrap().is_empty());
+}
