@@ -1188,6 +1188,87 @@ pub fn connect_paired(
     )?))
 }
 
+/// How long a path gets to answer before the next one is tried alongside
+/// it (as in Happy Eyeballs): a fast LAN wins at once, while a dead address
+/// costs a quarter second instead of a full connect timeout.
+pub const PATH_STAGGER: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// A way to open one target.
+pub type Connector = Arc<dyn Fn(&Target) -> Result<Box<dyn Link>> + Send + Sync>;
+
+/// Connect to whichever of `targets` answers first. Attempts start in order,
+/// each `stagger` after the last or as soon as one fails, and run at the
+/// same time; the first link up wins and the others are dropped when they
+/// finish. Returns the link and the index of the target it reached, or every
+/// target's error.
+pub fn connect_first(
+    targets: &[Target],
+    stagger: std::time::Duration,
+    connect: Connector,
+) -> Result<(Box<dyn Link>, usize)> {
+    use std::sync::mpsc;
+    ensure!(!targets.is_empty(), "no address to try");
+    let (sender, receiver) = mpsc::channel::<(usize, Result<Box<dyn Link>>)>();
+    let start = |index: usize| {
+        let (sender, target, connect) = (sender.clone(), targets[index].clone(), connect.clone());
+        std::thread::Builder::new()
+            .name("rbq-path".into())
+            .spawn(move || {
+                let _ = sender.send((index, connect(&target)));
+            })
+            .map(|_| ())
+    };
+    let mut errors: Vec<Option<anyhow::Error>> = (0..targets.len()).map(|_| None).collect();
+    let (mut started, mut failed) = (0, 0);
+    start(0)?;
+    started += 1;
+    loop {
+        let next = if started < targets.len() {
+            receiver.recv_timeout(stagger)
+        } else {
+            receiver
+                .recv()
+                .map_err(|_| mpsc::RecvTimeoutError::Disconnected)
+        };
+        match next {
+            Ok((index, Ok(link))) => return Ok((link, index)),
+            Ok((index, Err(error))) => {
+                errors[index] = Some(error);
+                failed += 1;
+                if failed == targets.len() {
+                    break;
+                }
+                if started < targets.len() {
+                    start(started)?;
+                    started += 1;
+                }
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                start(started)?;
+                started += 1;
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+    }
+    let detail: Vec<String> = targets
+        .iter()
+        .zip(errors)
+        .map(|(target, error)| match error {
+            // Most errors already name the address; do not say it twice.
+            Some(error) => {
+                let error = format!("{error:#}");
+                if error.contains(&target.describe()) {
+                    error
+                } else {
+                    format!("{}: {error}", target.describe())
+                }
+            }
+            None => format!("{}: no answer", target.describe()),
+        })
+        .collect();
+    bail!("no path answered ({})", detail.join("; "))
+}
+
 fn connect_link(target: &Target, token: String) -> Result<Box<dyn Link>> {
     match target {
         Target::Tcp { host, port } => Ok(Box::new(StreamLink::tcp(host, *port, token)?)),
@@ -1822,6 +1903,36 @@ impl TransportPeer {
             Some(Box::new(move || {
                 connect_paired(&target, token.clone(), &identity)
             })),
+        ))
+    }
+
+    /// Connect presenting `identity` over whichever of `targets` (paths to
+    /// one paired server, each pinned to its key) answers first; see
+    /// [`connect_first`]. A dropped link reconnects the same way, trying the
+    /// path that worked first, so a device that changes network (Wi-Fi to
+    /// mobile data and an overlay) carries on. Returns the index of the
+    /// target reached.
+    #[cfg(feature = "peer-quic")]
+    pub fn connect_paired_any(
+        targets: Vec<Target>,
+        token: Option<String>,
+        identity: &quic::Identity,
+    ) -> Result<(Self, usize)> {
+        let identity = identity.clone();
+        let connector: Connector =
+            Arc::new(move |target: &Target| connect_paired(target, token.clone(), &identity));
+        let (link, index) = connect_first(&targets, PATH_STAGGER, connector.clone())?;
+        let mut ordered = targets;
+        let winner = ordered.remove(index);
+        ordered.insert(0, winner);
+        Ok((
+            Self::from_link(
+                link,
+                Some(Box::new(move || {
+                    connect_first(&ordered, PATH_STAGGER, connector.clone()).map(|(link, _)| link)
+                })),
+            ),
+            index,
         ))
     }
 

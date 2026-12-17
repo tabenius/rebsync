@@ -343,9 +343,56 @@ impl TrustStore {
         Ok(record)
     }
 
+    fn path_hint(&self, peer: &str) -> PathBuf {
+        self.dir
+            .join(".paths")
+            .join(format!("{}.json", peer.to_ascii_lowercase()))
+    }
+
+    /// Note that `address` reached `peer`, so it is tried first next time.
+    /// A hint only orders attempts: it is unsigned, every connection is
+    /// still pinned to the paired key, and a bad hint costs one race.
+    pub fn remember_path(&self, peer: &str, address: &str) -> Result<()> {
+        super::quic::validate_peer_id(peer)?;
+        ensure!(
+            matches!(super::Target::parse(address)?, super::Target::Quic { .. }),
+            "paths are quic://HOST:PORT"
+        );
+        let path = self.path_hint(peer);
+        let dir = path.parent().expect("hint has a directory");
+        fs::create_dir_all(dir)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+        }
+        let temporary = dir.join(format!(".{}.{}.tmp", peer, std::process::id()));
+        crate::process::write_private(
+            &temporary,
+            &serde_json::to_vec(&serde_json::json!({"address": address, "at": now()}))?,
+        )?;
+        fs::rename(&temporary, &path)?;
+        Ok(())
+    }
+
+    /// The address that last reached `peer`, if one was noted.
+    pub fn last_path(&self, peer: &str) -> Option<String> {
+        super::quic::validate_peer_id(peer).ok()?;
+        let file = fs::File::open(self.path_hint(peer)).ok()?;
+        let bytes = crate::wire::read_bounded(file, 4096).ok()??;
+        let value: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+        let address = value.get("address")?.as_str()?.to_owned();
+        matches!(
+            super::Target::parse(&address).ok()?,
+            super::Target::Quic { .. }
+        )
+        .then_some(address)
+    }
+
     /// Remove every record about `peer`. Returns how many were removed.
     pub fn remove(&self, peer: &str) -> Result<usize> {
         super::quic::validate_peer_id(peer)?;
+        let _ = fs::remove_file(self.path_hint(peer));
         let mut removed = 0;
         for role in [Role::Client, Role::Server] {
             let path = self.path(&peer.to_ascii_lowercase(), role);
@@ -430,6 +477,10 @@ struct Invite {
     /// This server's name, put on the card it returns.
     #[serde(default)]
     server_name: Option<String>,
+    /// Where this server can be reached, put on the card it returns so the
+    /// joining device learns every path back (LAN, Tailscale, NetBird).
+    #[serde(default)]
+    server_addresses: Vec<String>,
 }
 
 /// Longest an invitation may live.
@@ -450,6 +501,23 @@ impl TrustStore {
         ttl_seconds: u64,
         server_name: Option<String>,
     ) -> Result<String> {
+        self.invite_reachable(scopes, ttl_seconds, server_name, Vec::new())
+    }
+
+    /// [`TrustStore::invite`], also telling the joining device the
+    /// `addresses` (quic://HOST:PORT) this server can be reached at. The
+    /// joiner records them next to the address it used, so `paired:NAME`
+    /// still works after either device changes network.
+    pub fn invite_reachable(
+        &self,
+        scopes: Scopes,
+        ttl_seconds: u64,
+        server_name: Option<String>,
+        addresses: Vec<String>,
+    ) -> Result<String> {
+        // The card these go on must be valid; find out now, not at redeem.
+        card(&self.identity, server_name.clone(), addresses.clone())
+            .context("invitation addresses")?;
         ensure!(
             (1..=MAX_INVITE_SECONDS).contains(&ttl_seconds),
             "an invitation lives 1 s to 24 h"
@@ -493,6 +561,7 @@ impl TrustStore {
                 expires_at: now() + ttl_seconds,
                 scopes,
                 server_name,
+                server_addresses: addresses,
             })?,
         )?;
         Ok(secret)
@@ -551,9 +620,22 @@ impl super::PairingAuthority for TrustStore {
         Ok(serde_json::to_value(super::pairing::card(
             &self.identity,
             invite.server_name,
-            Vec::new(),
+            invite.server_addresses,
         )?)?)
     }
+}
+
+/// `first`, then `more` without duplicates, at most [`MAX_ADDRESSES`].
+/// Every address must still be pinned to the server's key to be used, so an
+/// address a server offers can only ever reach that server.
+fn merge_addresses(first: &str, more: &[String]) -> Vec<String> {
+    let mut all = vec![first.to_owned()];
+    for address in more {
+        if all.len() < MAX_ADDRESSES && !all.iter().any(|a| a.eq_ignore_ascii_case(address)) {
+            all.push(address.clone());
+        }
+    }
+    all
 }
 
 /// This machine's host name as a valid pairing name, so the server lists a
@@ -610,13 +692,16 @@ pub fn join(
         described.role == Role::Card && described.subject.peer == pin,
         "the server's card is not for the key it presented"
     );
-    let address = super::Target::Quic {
+    let used = super::Target::Quic {
         host: host.clone(),
         port: *port,
         peer: None,
     }
     .describe();
-    store.add(&server, Role::Server, None, None, name, Some(vec![address]))?;
+    // The address that just worked, then every path the server offered.
+    let addresses = merge_addresses(&used, &described.subject.addresses);
+    store.add(&server, Role::Server, None, None, name, Some(addresses))?;
+    store.remember_path(pin, &used)?;
     store.server(pin)
 }
 
@@ -765,5 +850,78 @@ mod tests {
                 .add(&foreign, Role::Client, None, None, None, None)
                 .is_err()
         );
+    }
+
+    #[test]
+    fn invitations_hand_out_every_path_and_joiners_keep_them() {
+        use super::super::PairingAuthority;
+        let (_s, server) = device();
+        let (_c, client) = device();
+        // Invalid addresses are refused when inviting, not when redeeming.
+        assert!(
+            server
+                .invite_reachable(Scopes::ALL, 60, None, vec!["tcp://h:1".into()])
+                .is_err()
+        );
+        let offered = vec![
+            "quic://box.tail1234.ts.net:8788".to_string(),
+            "quic://100.101.102.103:8788".to_string(),
+        ];
+        let secret = server
+            .invite_reachable(Scopes::ALL, 60, Some("box".into()), offered.clone())
+            .unwrap();
+        let client_card = card(client.identity(), None, vec![]).unwrap();
+        let returned = server
+            .redeem(
+                &secret,
+                client.identity().peer_id(),
+                &serde_json::to_value(&client_card).unwrap(),
+            )
+            .unwrap();
+        let returned: Card = serde_json::from_value(returned).unwrap();
+        assert_eq!(returned.verify().unwrap().subject.addresses, offered);
+        // The joiner records the address it used first, then the rest.
+        assert_eq!(
+            merge_addresses("quic://192.168.1.4:8788", &offered),
+            vec![
+                "quic://192.168.1.4:8788",
+                "quic://box.tail1234.ts.net:8788",
+                "quic://100.101.102.103:8788",
+            ]
+        );
+        assert_eq!(
+            merge_addresses("quic://100.101.102.103:8788", &offered),
+            vec![
+                "quic://100.101.102.103:8788",
+                "quic://box.tail1234.ts.net:8788",
+            ]
+        );
+        let many: Vec<String> = (0..40).map(|i| format!("quic://10.0.0.{i}:1")).collect();
+        assert_eq!(merge_addresses("quic://h:1", &many).len(), MAX_ADDRESSES);
+    }
+
+    #[test]
+    fn the_last_good_path_is_remembered_and_forgotten_with_the_pairing() {
+        let (_c, client) = device();
+        let (_s, server) = device();
+        let peer = server.identity().peer_id().to_owned();
+        assert_eq!(client.last_path(&peer), None);
+        assert!(client.remember_path(&peer, "tcp://h:1").is_err());
+        assert!(client.remember_path("../x", "quic://h:1").is_err());
+        client
+            .remember_path(&peer, "quic://100.101.102.103:8788")
+            .unwrap();
+        assert_eq!(
+            client.last_path(&peer).as_deref(),
+            Some("quic://100.101.102.103:8788")
+        );
+        // Hints are not records: listing ignores them.
+        assert!(client.list().is_empty());
+        let server_card = card(server.identity(), None, vec![]).unwrap();
+        client
+            .add(&server_card, Role::Server, None, None, None, None)
+            .unwrap();
+        client.remove(&peer).unwrap();
+        assert_eq!(client.last_path(&peer), None);
     }
 }

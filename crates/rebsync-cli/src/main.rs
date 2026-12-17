@@ -657,6 +657,12 @@ enum PeerAction {
     /// Pair with other devices by their signed cards; no prompts.
     #[command(subcommand)]
     Pair(PairAction),
+    /// Try every recorded path to a paired server at once (LAN, Tailscale,
+    /// NetBird, DNS names) and show which answer and how fast.
+    Reach {
+        /// The paired server's name or peer id (see rbq peer pair list).
+        name: String,
+    },
     /// Detect Tailscale and NetBird overlays and the addresses peers can use.
     Networks {
         /// Do not run `tailscale status` / `netbird status`; interfaces only.
@@ -744,6 +750,11 @@ enum PairAction {
         /// UDP port `rbq peer serve --listen quic://...` uses.
         #[arg(long, default_value_t = 8788)]
         port: u16,
+        /// Another address this server can be reached at (quic://HOST:PORT),
+        /// handed to the joining device with this host's Tailscale/NetBird
+        /// addresses and names; repeatable.
+        #[arg(long = "address")]
+        addresses: Vec<String>,
     },
     /// Pair with a server using a connection string that carries a one-time
     /// secret (rbq+quic://HOST:PORT?peer=ID&pair=SECRET).
@@ -1802,6 +1813,37 @@ fn drive_action(_: &rbq_native::Config, _: DriveAction, _: bool) -> Result<i32> 
     bail!("rbq was built without the peer feature; rebuild with --features peer")
 }
 
+/// A paired server's addresses in the order to try them, each as a target
+/// pinned to the server's key.
+#[cfg(feature = "peer")]
+fn paired_paths(
+    store: &rbq_native::transport::pairing::TrustStore,
+    server: &rbq_native::transport::pairing::Paired,
+) -> Result<(Vec<String>, Vec<rbq_native::transport::Target>)> {
+    anyhow::ensure!(
+        !server.addresses.is_empty(),
+        "paired server {} has no address; pair again with --address quic://HOST:PORT",
+        server.name.as_deref().unwrap_or(&server.peer)
+    );
+    let local = rbq_native::overlay::detect(false).addresses;
+    let paths = rbq_native::overlay::rank_paths(
+        &server.addresses,
+        &local,
+        store.last_path(&server.peer).as_deref(),
+    );
+    let targets = paths
+        .iter()
+        .map(|address| {
+            let mut target = rbq_native::transport::Target::parse(address)?;
+            if let rbq_native::transport::Target::Quic { peer, .. } = &mut target {
+                *peer = Some(server.peer.clone());
+            }
+            Ok(target)
+        })
+        .collect::<Result<Vec<_>>>()?;
+    Ok((paths, targets))
+}
+
 #[cfg(feature = "peer")]
 fn peer_action(config: &rbq_native::Config, action: PeerAction, json: bool) -> Result<i32> {
     use anyhow::Context as _;
@@ -1860,24 +1902,23 @@ fn peer_action(config: &rbq_native::Config, action: PeerAction, json: bool) -> R
         } else if let Some(name) = bare.strip_prefix("paired:") {
             // A server this device has paired with: its addresses and pin
             // come from the signed record, the key authenticates.
+            // Every recorded path is raced, the one that worked last time
+            // and the local network first, so roaming between Wi-Fi, mobile
+            // data and Tailscale/NetBird needs no new connection string.
             let identity = identity(None)?;
-            let server = trust(identity.clone())?.server(name)?;
-            anyhow::ensure!(
-                !server.addresses.is_empty(),
-                "paired server {name} has no address; pair again with --address quic://HOST:PORT"
+            let store = trust(identity.clone())?;
+            let server = store.server(name)?;
+            let (paths, targets) = paired_paths(&store, &server)?;
+            let (peer, index) =
+                transport::TransportPeer::connect_paired_any(targets, token.clone(), &identity)?;
+            let _ = store.remember_path(&server.peer, &paths[index]);
+            eprintln!(
+                "rbq: reached {} via {} ({})",
+                server.name.as_deref().unwrap_or(name),
+                rbq_native::overlay::path_kind(&paths[index]).label(),
+                paths[index]
             );
-            let mut last = None;
-            for address in &server.addresses {
-                let mut target = transport::Target::parse(address)?;
-                if let transport::Target::Quic { peer, .. } = &mut target {
-                    *peer = Some(server.peer.clone());
-                }
-                match transport::TransportPeer::connect_paired(&target, token.clone(), &identity) {
-                    Ok(peer) => return Ok(Box::new(peer)),
-                    Err(error) => last = Some(error.context(address.clone())),
-                }
-            }
-            Err(last.expect("at least one address"))
+            Ok(Box::new(peer))
         } else {
             let (target, token) = transport::parse_target(&connection, token.as_deref())?;
             if let transport::Target::Quic {
@@ -2276,16 +2317,29 @@ fn peer_action(config: &rbq_native::Config, action: PeerAction, json: bool) -> R
             minutes,
             name,
             port,
+            addresses,
         }) => {
             let device = identity(None)?;
             let store = trust(device.clone())?;
-            let secret = store.invite(
+            // Hand the joiner every way back here, so it still reaches this
+            // device after either side changes network.
+            let mut offered = addresses;
+            for address in
+                rbq_native::overlay::reachable_addresses(&rbq_native::overlay::detect(true), port)
+            {
+                if !offered.contains(&address) {
+                    offered.push(address);
+                }
+            }
+            offered.truncate(15);
+            let secret = store.invite_reachable(
                 transport::Scopes {
                     read: true,
                     write: !read_only,
                 },
                 minutes * 60,
                 name,
+                offered.clone(),
             )?;
             let pin = device.peer_id();
             let mut connect = vec![serde_json::json!({
@@ -2309,6 +2363,7 @@ fn peer_action(config: &rbq_native::Config, action: PeerAction, json: bool) -> R
                     "valid_minutes": minutes,
                     "access": if read_only { "read-only" } else { "read/write" },
                     "connect": connect,
+                    "offered_paths": offered,
                     "note": "Works once, over quic:// to a running rbq peer serve on this device. \
                              On the other device: rbq peer pair join 'CONNECTION'.",
                 }))?
@@ -2338,6 +2393,66 @@ fn peer_action(config: &rbq_native::Config, action: PeerAction, json: bool) -> R
             (
                 serde_json::json!({"kind": "pairings", "removed": removed, "peer": peer}),
                 if removed > 0 { 0 } else { 1 },
+            )
+        }
+        PeerAction::Reach { name } => {
+            let device = identity(None)?;
+            let store = trust(device.clone())?;
+            let server = store.server(&name)?;
+            let (paths, targets) = paired_paths(&store, &server)?;
+            let last = store.last_path(&server.peer);
+            let (sender, receiver) = std::sync::mpsc::channel();
+            for (index, target) in targets.into_iter().enumerate() {
+                let (sender, device) = (sender.clone(), device.clone());
+                std::thread::spawn(move || {
+                    let started = std::time::Instant::now();
+                    let result = transport::connect_paired(&target, None, &device)
+                        .and_then(|mut link| link.status().map(|_| ()));
+                    let _ = sender.send((index, started.elapsed(), result));
+                });
+            }
+            drop(sender);
+            let mut results: Vec<Option<serde_json::Value>> = vec![None; paths.len()];
+            for (index, elapsed, result) in receiver {
+                let address = &paths[index];
+                results[index] = Some(serde_json::json!({
+                    "address": address,
+                    "path": rbq_native::overlay::path_kind(address),
+                    "label": rbq_native::overlay::path_kind(address).label(),
+                    "ok": result.is_ok(),
+                    "ms": u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX),
+                    "error": result.err().map(|e| format!("{e:#}")),
+                    "last_good": last.as_deref() == Some(address.as_str()),
+                }));
+            }
+            let results: Vec<serde_json::Value> = results.into_iter().flatten().collect();
+            let best = results
+                .iter()
+                .filter(|r| r["ok"] == true)
+                .min_by_key(|r| r["ms"].as_u64().unwrap_or(u64::MAX))
+                .cloned();
+            if let Some(address) = best.as_ref().and_then(|b| b["address"].as_str()) {
+                let _ = store.remember_path(&server.peer, address);
+            }
+            let local: Vec<&str> = rbq_native::overlay::detect(false)
+                .addresses
+                .iter()
+                .map(|a| a.kind.label())
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .collect();
+            let code = if best.is_some() { 0 } else { 2 };
+            (
+                serde_json::json!({
+                    "kind": "reach",
+                    "name": server.name,
+                    "peer": server.peer,
+                    "this_host_on": local,
+                    "paths": results,
+                    "best": best.and_then(|b| b["address"].as_str().map(str::to_owned)),
+                    "note": "Every path is pinned to the paired key; an answer from anything else fails the handshake.",
+                }),
+                code,
             )
         }
         PeerAction::Networks { no_probe } => {

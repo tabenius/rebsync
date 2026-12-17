@@ -1108,6 +1108,24 @@ rbq peer selftest
   reachable only over the overlays. The overlay carries packets; rbq still
   pins keys and checks tokens or pairings. Rebeqah listens on all interfaces,
   overlays included, and labels them.
+- **Roaming between paths.** A paired device keeps every way to reach a
+  server, not only the address it paired over: `rbq peer pair invite` (and
+  Rebeqah's invitation) hands the joining device this host's Tailscale and
+  NetBird addresses and overlay names (`--address quic://HOST:PORT` adds
+  more), and the joiner records them after the address it used.
+  `paired:NAME` then races them: the path that worked last time first, then
+  the local network, then overlays this host is on, then the internet and
+  DNS names, each attempt a quarter second after the last or as soon as one
+  fails. The first handshake with the pinned key wins and is remembered (an
+  unsigned hint that only orders attempts), and a dropped link reconnects
+  the same way, so a laptop that leaves the home Wi-Fi carries on over
+  Tailscale. An address that answers with any other key fails the
+  handshake, so an offered address can only ever reach the paired server.
+
+  ```bash
+  rbq peer reach phone        # try every path at once: which answer, how fast
+  rbq peer pair list          # each server's paths, labelled (local network, Tailscale, …)
+  ```
 - **No mesh integration.** A relay must carry one of these transports (QUIC
   over any IP path, including mesh overlays, or a local socket); rbq does not
   talk to OSHI or other mesh APIs directly.

@@ -1402,6 +1402,81 @@ mod tests {
     }
 
     #[test]
+    fn a_paired_server_is_reached_over_whichever_path_answers() {
+        use super::super::pairing::{Role, TrustStore, card};
+        let root = tempfile::tempdir().unwrap();
+        let storage = crate::FsObjectStorage::open(root.path().join("store")).unwrap();
+        let server_identity = Arc::new(Identity::generate().unwrap());
+        let trust = Arc::new(
+            TrustStore::open(&root.path().join("paired"), server_identity.clone()).unwrap(),
+        );
+        let laptop = Identity::generate().unwrap();
+        trust
+            .add(
+                &card(&laptop, None, vec![]).unwrap(),
+                Role::Client,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+        let service = Service::without_token(Arc::new(storage), Arc::new(AtomicBool::new(false)))
+            .with_trust(trust);
+        let server = Server::bind_quic("127.0.0.1", 0, service, &server_identity).unwrap();
+        // An impostor answers QUIC on another port with a different key.
+        let impostor_storage = crate::FsObjectStorage::open(root.path().join("impostor")).unwrap();
+        let impostor = Server::bind_quic(
+            "127.0.0.1",
+            0,
+            Service::new(
+                Arc::new(impostor_storage),
+                "impostorToken1".into(),
+                Arc::new(AtomicBool::new(false)),
+            ),
+            &Identity::generate().unwrap(),
+        )
+        .unwrap();
+        // A path that swallows packets: a bound UDP socket nobody reads.
+        let silent = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let pin = server_identity.peer_id().to_owned();
+        let at = |port: u16| Target::Quic {
+            host: "127.0.0.1".into(),
+            port,
+            peer: Some(pin.clone()),
+        };
+        let targets = vec![
+            at(silent.local_addr().unwrap().port()),
+            at(port(&impostor)),
+            at(port(&server)),
+        ];
+        let started = std::time::Instant::now();
+        let (peer, index) =
+            super::super::TransportPeer::connect_paired_any(targets.clone(), None, &laptop)
+                .unwrap();
+        assert_eq!(index, 2, "only the server holding the pinned key counts");
+        assert!(
+            started.elapsed() < CONNECT_TIMEOUT,
+            "a dead first path must not cost a whole connect timeout: {:?}",
+            started.elapsed()
+        );
+        drop(peer);
+        // With no live path every attempt's failure is reported.
+        let error = super::super::connect_first(
+            &targets[..2],
+            super::super::PATH_STAGGER,
+            Arc::new(move |target: &Target| super::super::connect_paired(target, None, &laptop)),
+        )
+        .err()
+        .expect("no path answers");
+        let message = format!("{error:#}");
+        assert!(message.contains("no path answered"), "{message}");
+        assert_eq!(message.matches("quic://127.0.0.1:").count(), 2, "{message}");
+        drop(silent);
+        assert!(impostor.shutdown() && server.shutdown());
+    }
+
+    #[test]
     fn a_one_time_secret_pairs_both_sides_exactly_once() {
         use super::super::pairing::{Role, TrustStore, card, join};
         let root = tempfile::tempdir().unwrap();
