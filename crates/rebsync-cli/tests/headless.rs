@@ -159,3 +159,72 @@ fn serve_from_environment_pair_without_prompts_and_stop_on_sigterm() {
         .unwrap();
     assert!(stderr.contains("\"stopped\":true"), "{stderr}");
 }
+
+/// The DNS-tunnel transport end to end through the CLI: serve over a dns://
+/// zone, pair a second device over it with a one-time secret, then reach the
+/// server by its pin alone (the device key authenticates). This is the
+/// censorship-resistant fallback path; it carries the same QUIC underneath.
+#[test]
+fn serve_and_pair_over_the_dns_tunnel() {
+    let root = tempfile::tempdir().unwrap();
+    let (server, client) = (root.path().join("server"), root.path().join("client"));
+    std::fs::create_dir_all(&server).unwrap();
+    std::fs::create_dir_all(&client).unwrap();
+
+    // Bridge on an ephemeral UDP port (no root needed); the QUIC server it
+    // fronts is bound on loopback behind it.
+    let mut serving = device(&server)
+        .args(["peer", "serve"])
+        .env("RBQ_LISTEN", "dns://sync.rbq.invalid@127.0.0.1:0")
+        .env("RBQ_QUIC_IDENTITY", server.join("identity"))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let started = startup(&mut serving);
+    let listen = started["serving"][0].as_str().unwrap().to_owned();
+    assert!(listen.starts_with("dns://sync.rbq.invalid@127.0.0.1:"), "{listen}");
+    let port: u16 = listen.rsplit(':').next().unwrap().parse().unwrap();
+    let pin = started["quic_peer_id"].as_str().unwrap().to_owned();
+
+    // A one-time secret, then join over DNS: no direct QUIC path is used.
+    let secret = json(
+        device(&server)
+            .args(["peer", "pair", "invite", "--name", "srv", "--port"])
+            .arg(port.to_string())
+            .env("RBQ_QUIC_IDENTITY", server.join("identity"))
+            .output()
+            .unwrap(),
+    )["secret"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let connection =
+        format!("rbq+dns://sync.rbq.invalid@127.0.0.1:{port}?peer={pin}&pair={secret}");
+    let joined = json(
+        device(&client)
+            .args(["--json", "peer", "pair", "join", &connection])
+            .output()
+            .unwrap(),
+    );
+    assert_eq!(joined["paired"][0]["peer"], pin);
+
+    // Now reach the server by pin alone, over DNS: the key authenticates.
+    let status = json(
+        device(&client)
+            .args(["--json", "peer", "status"])
+            .arg(format!("rbq+dns://sync.rbq.invalid@127.0.0.1:{port}?peer={pin}"))
+            .output()
+            .unwrap(),
+    );
+    assert_eq!(status["peer"]["protocol"], "rbq-peer/1");
+
+    assert!(
+        Command::new("kill")
+            .args(["-TERM", &serving.id().to_string()])
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert!(serving.wait().unwrap().success());
+}

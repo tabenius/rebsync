@@ -1921,17 +1921,38 @@ fn peer_action(config: &rbq_native::Config, action: PeerAction, json: bool) -> R
             Ok(Box::new(peer))
         } else {
             let (target, token) = transport::parse_target(&connection, token.as_deref())?;
-            if let transport::Target::Quic {
-                peer: Some(pin), ..
-            } = &target
-            {
-                // Present this device's key: a paired server needs no token.
+            // A pinned quic:// or dns:// target authenticates with this
+            // device's key; a paired server then needs no token.
+            let pin = match &target {
+                transport::Target::Quic {
+                    peer: Some(pin), ..
+                }
+                | transport::Target::Dns {
+                    peer: Some(pin), ..
+                } => Some(pin.clone()),
+                _ => None,
+            };
+            if let Some(pin) = pin {
                 let identity = identity(None)?;
-                // A one-time secret in the string pairs on first use.
+                // A one-time secret in the string pairs on first use, over
+                // quic:// directly or over a relay for dns://.
                 if let Some(secret) = transport::pairing::pairing_secret(&connection) {
                     let store = trust(identity.clone())?;
-                    if store.server(pin).is_err() {
-                        let paired = transport::pairing::join(&target, &secret, &store, None)?;
+                    if store.server(&pin).is_err() {
+                        let (_relay, join_target, advertise) = match &target {
+                            transport::Target::Dns { .. } => {
+                                let (relay, quic) = transport::dns_relay(&target)?;
+                                (Some(relay), quic, Some(target.describe()))
+                            }
+                            _ => (None, target.clone(), None),
+                        };
+                        let paired = transport::pairing::join_recording(
+                            &join_target,
+                            &secret,
+                            &store,
+                            None,
+                            advertise,
+                        )?;
                         eprintln!(
                             "rbq: paired with {} ({}…); this device's key now authenticates",
                             paired.name.as_deref().unwrap_or("the server"),
@@ -2002,15 +2023,17 @@ fn peer_action(config: &rbq_native::Config, action: PeerAction, json: bool) -> R
                 .as_ref()
                 .map(|path| transport::read_token_file(path))
                 .transpose()?;
-            let quic_only = args.listen.iter().all(|listen| {
+            // quic:// and dns:// (QUIC tunnelled in DNS) authenticate with
+            // the device key, so they can rely on pairing without a token.
+            let key_authenticated = args.listen.iter().all(|listen| {
                 matches!(
                     transport::Target::parse(listen),
-                    Ok(transport::Target::Quic { .. })
+                    Ok(transport::Target::Quic { .. } | transport::Target::Dns { .. })
                 )
             });
             anyhow::ensure!(
-                token.is_some() || quic_only,
-                "tcp:// and unix:// listeners need --token-file; only quic:// can rely on pairing"
+                token.is_some() || key_authenticated,
+                "tcp:// and unix:// listeners need --token-file; quic:// and dns:// can rely on pairing"
             );
             let device = identity(args.quic_identity.as_ref())?;
             let store = Arc::new(trust_for(args.quic_identity.as_ref(), device.clone())?);
@@ -2052,6 +2075,12 @@ fn peer_action(config: &rbq_native::Config, action: PeerAction, json: bool) -> R
                     transport::Target::Quic { host, port, .. } => {
                         quic_peer = Some(device.peer_id().to_owned());
                         transport::Server::bind_quic(host, *port, service.clone(), &device)?
+                    }
+                    transport::Target::Dns {
+                        zone, host, port, ..
+                    } => {
+                        quic_peer = Some(device.peer_id().to_owned());
+                        transport::Server::bind_dns(zone, host, *port, service.clone(), &device)?
                     }
                     _ => transport::Server::bind(&target, service.clone(), args.replace_stale)?,
                 };
@@ -2176,6 +2205,17 @@ fn peer_action(config: &rbq_native::Config, action: PeerAction, json: bool) -> R
                 })
                 .collect();
             for server in &servers {
+                if let transport::Target::Dns {
+                    zone, port, peer, ..
+                } = &server.target
+                {
+                    let peer = peer.as_deref().unwrap_or_default();
+                    connect.push(serde_json::json!({
+                        "via": "DNS tunnel (last resort)",
+                        "connection": format!("rbq+dns://{zone}@HOST:{port}?peer={peer}&token=…"),
+                    }));
+                    continue;
+                }
                 let transport::Target::Quic {
                     host, port, peer, ..
                 } = &server.target
@@ -2375,7 +2415,17 @@ fn peer_action(config: &rbq_native::Config, action: PeerAction, json: bool) -> R
                 .context("the connection string carries no &pair= secret")?;
             let (target, _) = transport::parse_target(&connection, None)?;
             let store = trust(identity(None)?)?;
-            let paired = transport::pairing::join(&target, &secret, &store, name)?;
+            // dns:// pairs through a relay to the loopback QUIC target, but
+            // records the dns:// address, not the loopback.
+            let (_relay, join_target, advertise) = match &target {
+                transport::Target::Dns { .. } => {
+                    let (relay, quic) = transport::dns_relay(&target)?;
+                    (Some(relay), quic, Some(target.describe()))
+                }
+                _ => (None, target.clone(), None),
+            };
+            let paired =
+                transport::pairing::join_recording(&join_target, &secret, &store, name, advertise)?;
             (
                 serde_json::json!({"kind": "pairings", "device": store.identity().peer_id(), "paired": [paired]}),
                 0,
