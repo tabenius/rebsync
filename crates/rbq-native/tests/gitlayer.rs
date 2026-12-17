@@ -106,7 +106,10 @@ fn offline_exchange_publish_carry_fetch_without_touching_local_work() -> Result<
     let recovered = b_home.join("recovered");
     gitlayer::restore(&b_cfg, &b_store, &id, &recovered, &mut b_journal)?;
     assert_eq!(git(&recovered, &["rev-parse", "refs/heads/main"]), base);
-    assert_eq!(git(&recovered, &["rev-parse", "refs/heads/feature"]), feature);
+    assert_eq!(
+        git(&recovered, &["rev-parse", "refs/heads/feature"]),
+        feature
+    );
     assert_eq!(git(&recovered, &["rev-parse", "refs/tags/v1"]), base);
     assert_eq!(git(&recovered, &["remote"]), "");
     let local = commit(&b_repo, "local.txt", "B's own work\n");

@@ -584,11 +584,11 @@ mod tests {
         let published = publish_first(&mut [
             &mut || {
                 tried.borrow_mut().push(0);
-                Err(std::io::Error::from_raw_os_error(libc::EACCES)) // SELinux
+                Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied)) // SELinux
             },
             &mut || {
                 tried.borrow_mut().push(1);
-                Err(std::io::Error::from_raw_os_error(libc::EINVAL)) // filesystem
+                Err(std::io::Error::from(std::io::ErrorKind::InvalidInput)) // filesystem
             },
             &mut || {
                 tried.borrow_mut().push(2);
