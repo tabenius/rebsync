@@ -358,6 +358,23 @@ pub fn pull(
     selected.sort_by_key(|(key, _)| (key.contains("/snapshots/"), key.clone()));
     for (key, entry) in selected {
         let object_key = ObjectKey::parse(&key)?;
+        // A resumed pull can reuse a local content-addressed chunk. Check
+        // its bytes against both the listing and the address. Always read
+        // manifests again and verify their full local dependency closure.
+        if key.contains("/chunks/sha256/")
+            && scoped
+                .head(&object_key)
+                .is_ok_and(|m| m.size == entry.size_bytes)
+        {
+            let local = scoped.get(&object_key)?;
+            if local.len() as u64 == entry.size_bytes
+                && hash(&local) == entry.sha256
+                && peer::validate_received_object(&key, &local).is_ok()
+            {
+                result.already_present += 1;
+                continue;
+            }
+        }
         let bytes = repository.read(&entry.key)?;
         ensure!(
             hash(&bytes) == entry.sha256 && bytes.len() as u64 == entry.size_bytes,

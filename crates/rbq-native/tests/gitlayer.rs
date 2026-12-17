@@ -102,6 +102,13 @@ fn offline_exchange_publish_carry_fetch_without_touching_local_work() -> Result<
         "",
         "temporary bundle remote removed"
     );
+    // A restore must also retain every branch after removing the temporary remote.
+    let recovered = b_home.join("recovered");
+    gitlayer::restore(&b_cfg, &b_store, &id, &recovered, &mut b_journal)?;
+    assert_eq!(git(&recovered, &["rev-parse", "refs/heads/main"]), base);
+    assert_eq!(git(&recovered, &["rev-parse", "refs/heads/feature"]), feature);
+    assert_eq!(git(&recovered, &["rev-parse", "refs/tags/v1"]), base);
+    assert_eq!(git(&recovered, &["remote"]), "");
     let local = commit(&b_repo, "local.txt", "B's own work\n");
     git(&b_repo, &["tag", "-f", "v1"]);
     let b_tag = git(&b_repo, &["rev-parse", "v1"]);
