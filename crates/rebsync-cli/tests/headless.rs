@@ -80,6 +80,9 @@ fn serve_from_environment_pair_without_prompts_and_stop_on_sigterm() {
         device(&phone)
             .args(["peer", "pair", "invite", "--name", "phone", "--port"])
             .arg(port.to_string())
+            // Another way back to the phone, handed to the joiner. Nothing
+            // listens there, so it shows how a dead path is reported.
+            .args(["--address", "quic://127.0.0.1:9"])
             .env("RBQ_QUIC_IDENTITY", phone.join("identity"))
             .output()
             .unwrap(),
@@ -89,6 +92,13 @@ fn serve_from_environment_pair_without_prompts_and_stop_on_sigterm() {
         .unwrap()
         .replace("HOST", "127.0.0.1");
     assert!(connection.contains(&pin));
+    assert!(
+        invite["offered_paths"]
+            .as_array()
+            .unwrap()
+            .contains(&serde_json::json!("quic://127.0.0.1:9")),
+        "{invite}"
+    );
 
     // The laptop pairs on first use, with stdin closed, and then uses the
     // pairing by name.
@@ -107,6 +117,26 @@ fn serve_from_environment_pair_without_prompts_and_stop_on_sigterm() {
             .unwrap(),
     );
     assert_eq!(named["peer"]["protocol"], "rbq-peer/1");
+
+    // The laptop recorded the address it joined over and the one offered,
+    // and reports each path separately; the live one is used.
+    let reach = json(
+        device(&laptop)
+            .args(["--json", "peer", "reach", "phone"])
+            .output()
+            .unwrap(),
+    );
+    let used = format!("quic://127.0.0.1:{port}");
+    assert_eq!(reach["best"], used.as_str(), "{reach}");
+    let paths = reach["paths"].as_array().unwrap();
+    assert_eq!(paths.len(), 2, "{reach}");
+    assert_eq!(
+        paths[0]["address"],
+        used.as_str(),
+        "the last good path first"
+    );
+    assert_eq!(paths[0]["path"], "loopback");
+    assert_eq!(paths[1]["ok"], false, "{reach}");
 
     // SIGTERM, as systemd sends it: a clean, prompt exit with status 0.
     let stopped_at = Instant::now();

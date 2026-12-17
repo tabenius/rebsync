@@ -205,21 +205,32 @@ fn pair_invite(app: State<'_, App>, read_only: bool) -> Result<Invitation, Strin
     let share = quic
         .as_ref()
         .ok_or("Turn sharing on first: pairing uses encrypted (QUIC) sharing")?;
+    let hosts = hosts();
+    // Tell the joining device every overlay path back to this phone, so it
+    // still reaches it off the shared Wi-Fi (Tailscale/NetBird keep working
+    // on mobile data). Wi-Fi and hotspot addresses change; they are not sent.
+    let paths: Vec<String> = hosts
+        .iter()
+        .filter(|(_, kind, _)| matches!(*kind, "Tailscale" | "NetBird"))
+        .map(|(_, _, host)| format!("quic://{host}:{}", share.port))
+        .take(15)
+        .collect();
     let secret = share
         .trust
-        .invite(
+        .invite_reachable(
             rbq_native::transport::Scopes {
                 read: true,
                 write: !read_only,
             },
             INVITATION_MINUTES * 60,
             Some("rebeqah".into()),
+            paths,
         )
         .map_err(|e| format!("{e:#}"))?;
     Ok(Invitation {
         valid_minutes: INVITATION_MINUTES,
         access: if read_only { "read-only" } else { "read/write" },
-        connections: hosts()
+        connections: hosts
             .into_iter()
             .map(|(interface, kind, host)| {
                 let invitation = quic_share::invitation(&host, share.port, &share.peer_id, &secret);

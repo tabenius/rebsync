@@ -706,6 +706,74 @@ fn networks_report(value: &serde_json::Value) {
     println!("  {}", value["note"].as_str().unwrap_or_default());
 }
 
+/// `rbq peer reach NAME` in human form: every path, fastest answer marked.
+#[cfg(feature = "peer")]
+fn reach_report(value: &serde_json::Value) {
+    let best = value["best"].as_str();
+    println!(
+        "{}  {}  {}",
+        heading("RBQ / REACH"),
+        value["name"]
+            .as_str()
+            .or_else(|| value["peer"].as_str().and_then(|p| p.get(..16)))
+            .unwrap_or_default(),
+        if best.is_some() {
+            good("REACHABLE")
+        } else {
+            warning("NO PATH ANSWERED")
+        }
+    );
+    let on: Vec<&str> = value["this_host_on"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str())
+        .collect();
+    println!(
+        "  this host is on: {}",
+        if on.is_empty() {
+            "no overlay (LAN and internet paths only)".to_owned()
+        } else {
+            on.join(", ")
+        }
+    );
+    for path in value["paths"].as_array().into_iter().flatten() {
+        let address = path["address"].as_str().unwrap_or_default();
+        let state = if path["ok"] == true {
+            good(&format!("{:>5} ms", path["ms"]))
+        } else {
+            warning("   failed")
+        };
+        let marks = [
+            (best == Some(address)).then_some("fastest"),
+            (path["last_good"] == true).then_some("used last"),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(", ");
+        println!(
+            "  {state}  {:<22} {address}{}",
+            path["label"].as_str().unwrap_or_default(),
+            if marks.is_empty() {
+                String::new()
+            } else {
+                format!("  {}", dim(&format!("[{marks}]")))
+            }
+        );
+        if let Some(error) = path["error"].as_str() {
+            println!("           {}", dim(error));
+        }
+    }
+    if best.is_none() {
+        println!(
+            "  Is `rbq peer serve` running there? Off the LAN, both devices need the same \
+             Tailscale/NetBird network; `rbq peer networks` shows this host's."
+        );
+    }
+    println!("  {}", dim(value["note"].as_str().unwrap_or_default()));
+}
+
 /// `rbq peer pair list|remove` in human form.
 #[cfg(feature = "peer")]
 fn pairings_report(value: &serde_json::Value) {
@@ -734,13 +802,23 @@ fn pairings_report(value: &serde_json::Value) {
         ) {
             (Some(true), Some(true)) => "read/write".to_owned(),
             (Some(true), _) => "read-only".to_owned(),
+            // A server: each recorded path and the network it takes.
             _ => entry["addresses"]
                 .as_array()
                 .map(|a| {
                     a.iter()
                         .filter_map(|x| x.as_str())
+                        .map(|address| {
+                            format!(
+                                "{address} {}",
+                                dim(&format!(
+                                    "({})",
+                                    rbq_native::overlay::path_kind(address).label()
+                                ))
+                            )
+                        })
                         .collect::<Vec<_>>()
-                        .join(" ")
+                        .join(", ")
                 })
                 .unwrap_or_default(),
         };
@@ -769,6 +847,9 @@ pub fn peer_report(value: &serde_json::Value, code: i32) {
     }
     if value["kind"] == "pairings" {
         return pairings_report(value);
+    }
+    if value["kind"] == "reach" {
+        return reach_report(value);
     }
     println!(
         "{}  {}",
