@@ -183,7 +183,10 @@ fn serve_and_pair_over_the_dns_tunnel() {
         .unwrap();
     let started = startup(&mut serving);
     let listen = started["serving"][0].as_str().unwrap().to_owned();
-    assert!(listen.starts_with("dns://sync.rbq.invalid@127.0.0.1:"), "{listen}");
+    assert!(
+        listen.starts_with("dns://sync.rbq.invalid@127.0.0.1:"),
+        "{listen}"
+    );
     let port: u16 = listen.rsplit(':').next().unwrap().parse().unwrap();
     let pin = started["quic_peer_id"].as_str().unwrap().to_owned();
 
@@ -213,7 +216,9 @@ fn serve_and_pair_over_the_dns_tunnel() {
     let status = json(
         device(&client)
             .args(["--json", "peer", "status"])
-            .arg(format!("rbq+dns://sync.rbq.invalid@127.0.0.1:{port}?peer={pin}"))
+            .arg(format!(
+                "rbq+dns://sync.rbq.invalid@127.0.0.1:{port}?peer={pin}"
+            ))
             .output()
             .unwrap(),
     );

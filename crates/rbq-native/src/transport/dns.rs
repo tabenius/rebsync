@@ -666,9 +666,10 @@ pub mod server {
             };
             let (session_id, question) = (frame_session(&frame), labels);
             if !sessions.contains_key(&session_id) {
-                if sessions.len() >= MAX_SESSIONS {
-                    sweep(&mut sessions);
-                }
+                // A new session id. `session_id` is chosen by the far side, so
+                // a hostile network can flood distinct ids; keep the table —
+                // and the UDP socket each session holds — bounded regardless.
+                make_room(&mut sessions);
                 match Session::open(session_id, quic) {
                     Ok(session) => {
                         sessions.insert(session_id, session);
@@ -707,6 +708,54 @@ pub mod server {
     fn sweep(sessions: &mut HashMap<u32, Session>) {
         let now = Instant::now();
         sessions.retain(|_, s| now.duration_since(s.last_seen) < SESSION_IDLE);
+    }
+
+    /// Make space for one more session without letting the table exceed
+    /// [`MAX_SESSIONS`]. Idle sessions go first; if none are idle (a flood of
+    /// fresh ids) the least recently seen is evicted, so the fd count a
+    /// hostile peer can drive is capped. A dropped session just loses its
+    /// QUIC association, which that client re-establishes.
+    fn make_room(sessions: &mut HashMap<u32, Session>) {
+        if sessions.len() < MAX_SESSIONS {
+            return;
+        }
+        sweep(sessions);
+        while sessions.len() >= MAX_SESSIONS {
+            let Some(oldest) = sessions
+                .iter()
+                .min_by_key(|(_, s)| s.last_seen)
+                .map(|(k, _)| *k)
+            else {
+                break;
+            };
+            sessions.remove(&oldest);
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn the_session_table_stays_bounded_under_a_flood_of_ids() {
+            // A discard address; a UDP socket connects to it without any
+            // listener, which is all `Session::open` needs.
+            let quic: SocketAddr = "127.0.0.1:9".parse().unwrap();
+            let mut sessions: HashMap<u32, Session> = HashMap::new();
+            // Far more distinct ids than the cap, as a flood would send.
+            for id in 0..(MAX_SESSIONS as u32 * 4) {
+                make_room(&mut sessions);
+                if let Ok(session) = Session::open(id, quic) {
+                    sessions.insert(id, session);
+                }
+                assert!(
+                    sessions.len() <= MAX_SESSIONS,
+                    "a flood of {} ids grew the table to {}",
+                    id + 1,
+                    sessions.len()
+                );
+            }
+        }
     }
 }
 
