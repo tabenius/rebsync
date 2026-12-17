@@ -269,3 +269,40 @@ rollout. The gift signature format is decided (`ed25519-jcs-v1`, checked by
 subscribed email/Telegram/Discord delivery still need verified key/identity
 bindings and services. They are not silently added to
 the peer registry or advertised as implemented by these commands.
+
+## Recover Git history through a paired Dash repository
+
+Pair each machine first and set KEY_ID to its own credential ID. Use a
+dedicated store because `--layer git` sends every Git snapshot in that store.
+Only publish history you trust Dash to read. This path does not provide
+client-side encryption. Commit work before publishing. Uncommitted files
+are outside the bundle.
+
+On the source machine, keep the same source ID across retries and snapshots.
+
+```sh
+umask 077
+store="$HOME/.rbq/project-store"
+rbq --root "$HOME/src/project" --storage-root "$store" git publish
+rbq repository --credential "$KEY_ID" push --store "$store" \
+  --source-id kali-1 --source-name Kali-1 --layer git
+```
+
+On the receiving machine, list the snapshots and choose the desired ID.
+Verify the entire chain before restoring into a fresh path.
+
+```sh
+umask 077
+inbox="$HOME/.rbq/received"
+rbq repository --credential "$KEY_ID" pull --store "$inbox" \
+  --source-id kali-1 --layer git
+received="$inbox/sources/v1/kali-1/objects"
+rbq --storage-root "$received" git list
+read -r snapshot
+rbq --storage-root "$received" git verify "$snapshot" &&
+  rbq --storage-root "$received" git restore "$snapshot" --into "$HOME/project-recovered"
+```
+
+Repeat the pull after an interruption. The CLI hashes local chunks before
+reuse and fetches manifests again. This verifies local recovery. To exercise
+every remote download, pull into a fresh inbox.
