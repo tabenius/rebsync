@@ -926,6 +926,11 @@ fn storage_capabilities(config: &rbq_native::Config) -> Result<i32> {
     Ok(0)
 }
 
+#[cfg(not(feature = "storage"))]
+fn storage_capabilities(_config: &rbq_native::Config) -> Result<i32> {
+    bail!("rbq was built without the storage feature; rebuild with --features storage")
+}
+
 #[cfg(feature = "storage")]
 fn storage_check(config: &rbq_native::Config, json: bool) -> Result<i32> {
     use rbq_native::{FsObjectStorage, ObjectKey, ObjectStorage, PutOutcome, StorageError};
