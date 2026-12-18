@@ -908,18 +908,21 @@ fn storage_capabilities(config: &rbq_native::Config) -> Result<i32> {
     use rbq_native::{FsObjectStorage, ObjectStorage};
     let store = FsObjectStorage::open_read_only(&config.storage.root)?;
     let c = store.capabilities();
-    println!("{}", serde_json::to_string_pretty(&serde_json::json!({
-        "schema": "ragbaz.substrate-report/1",
-        "producer": "rebsync",
-        "substrates": [{
-            "id": "filesystem-read-only", "configured": true,
-            "atomic_create_if_absent": false, "durable_publication": false,
-            "range_reads": c.range_reads, "range_mode": if c.range_reads { "direct" } else { "none" },
-            "transactions": false, "maximum_object_bytes": c.maximum_object_bytes.map(|n| n.to_string()),
-            "encrypted_at_rest": c.encrypted_at_rest, "independent_recovery": c.independent_recovery,
-            "resumable": false,
-        }]
-    }))?);
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&serde_json::json!({
+            "schema": "ragbaz.substrate-report/1",
+            "producer": "rebsync",
+            "substrates": [{
+                "id": "filesystem-read-only", "configured": true,
+                "atomic_create_if_absent": false, "durable_publication": false,
+                "range_reads": c.range_reads, "range_mode": if c.range_reads { "direct" } else { "none" },
+                "transactions": false, "maximum_object_bytes": c.maximum_object_bytes.map(|n| n.to_string()),
+                "encrypted_at_rest": c.encrypted_at_rest, "independent_recovery": c.independent_recovery,
+                "resumable": false,
+            }]
+        }))?
+    );
     Ok(0)
 }
 
