@@ -1,7 +1,7 @@
 //! The phone's Dash pairing (src-tauri/src/dash_link.rs) against a small
 //! stand-in for Dash's pairing API on loopback. Dash's real Worker is
 //! exercised with the rbq CLI in RAGBAZ/ragbaz-dash (test/rbq-pairing-cli).
-use rebeqah_logic_tests::dash_link::DashLink;
+use rebeqah_logic_tests::dash_link::{DashLink, PairFailure};
 use rbq_native::dash_pairing::{State, matching_code};
 use std::sync::{Arc, Mutex};
 
@@ -269,8 +269,7 @@ fn failed_local_pending_write_cancels_the_server_request() {
     // Simulate local storage disappearing after the store was opened.
     std::fs::remove_dir(dir.path().join("dash-credentials/pending")).unwrap();
     let error = link.begin(&dash, "phone", false, 1).unwrap_err();
-    assert!(error.contains("could not keep the pending pairing"), "{error}");
-    assert!(error.contains("cancelled at Dash"), "{error}");
+    assert_eq!(error, PairFailure::PendingStoreCancelled);
     assert!(fake.lock().unwrap().cancelled);
     assert!(link.pending().is_empty());
     assert!(link.credentials().unwrap().is_empty());
