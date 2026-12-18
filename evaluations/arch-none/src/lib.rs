@@ -46,6 +46,11 @@ impl ObjectStorage for HostStore {
             range_reads: offered.as_ref().is_some_and(|c| c.range_reads),
             raw_prefix_listing: offered.is_some(),
             max_key_bytes: MAX_KEY_BYTES,
+            transactions: false,
+            maximum_object_bytes: None,
+            encrypted_at_rest: false,
+            independent_recovery: false,
+            resumable: false,
         }
     }
 

@@ -50,6 +50,11 @@ impl ObjectStorage for FollowStorage {
                 range_reads: false,
                 raw_prefix_listing: false,
                 max_key_bytes: 1024,
+                transactions: false,
+                maximum_object_bytes: None,
+                encrypted_at_rest: false,
+                independent_recovery: false,
+                resumable: false,
             })
     }
 

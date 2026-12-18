@@ -178,10 +178,16 @@ mod object_store_fs {
             StorageCapabilities {
                 atomic_create_if_absent: self.hard_links,
                 owner_only_permissions: self.owner_only,
-                durable_publication: true,
+                // Directory fsync is best effort; the deployment is not qualified for crash durability.
+                durable_publication: false,
                 range_reads: true,
                 raw_prefix_listing: true,
                 max_key_bytes: MAX_KEY_BYTES,
+                transactions: false,
+                maximum_object_bytes: None,
+                encrypted_at_rest: false,
+                independent_recovery: false,
+                resumable: false,
             }
         }
 

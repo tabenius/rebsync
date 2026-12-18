@@ -135,6 +135,16 @@ pub struct StorageCapabilities {
     pub range_reads: bool,
     pub raw_prefix_listing: bool,
     pub max_key_bytes: usize,
+    /// Whether multi-object changes can commit or roll back together.
+    pub transactions: bool,
+    /// An enforced logical object ceiling; None means unspecified, not unlimited.
+    pub maximum_object_bytes: Option<u64>,
+    /// Cryptographic confidentiality, not merely owner-only permissions.
+    pub encrypted_at_rest: bool,
+    /// Independently restorable replica/backup is guaranteed by this adapter.
+    pub independent_recovery: bool,
+    /// This adapter provides resumable recovery of interrupted publication.
+    pub resumable: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -256,6 +266,11 @@ impl ObjectStorage for MemoryObjectStorage {
             range_reads: true,
             raw_prefix_listing: true,
             max_key_bytes: MAX_KEY_BYTES,
+            transactions: false,
+            maximum_object_bytes: None,
+            encrypted_at_rest: false,
+            independent_recovery: false,
+            resumable: false,
         }
     }
 
@@ -332,5 +347,17 @@ impl ObjectStorage for MemoryObjectStorage {
             .remove(key.as_str())
             .map(|_| ())
             .ok_or_else(|| StorageError::NotFound(key.as_str().to_owned()))
+    }
+}
+
+#[cfg(test)]
+mod capability_contract_tests {
+    use super::*;
+    #[test]
+    fn memory_does_not_claim_persistent_storage_guarantees() {
+        let c = MemoryObjectStorage::default().capabilities();
+        assert!(!c.durable_publication && !c.transactions && !c.encrypted_at_rest);
+        assert!(!c.independent_recovery && !c.resumable);
+        assert_eq!(c.maximum_object_bytes, None);
     }
 }
