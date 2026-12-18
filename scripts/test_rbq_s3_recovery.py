@@ -102,12 +102,31 @@ class RecoveryContract(unittest.TestCase):
             recovery.restore(args)
             owner.assert_called_once()
         self.assertEqual(
-            (args.into / source.relative_to("/") / self.data.relative_to(source)).read_bytes(),
+            (args.into / "verified" / source.relative_to("/") / self.data.relative_to(source)).read_bytes(),
             self.data.read_bytes(),
         )
         with patch.object(recovery, "private_env"):
             with self.assertRaisesRegex(RuntimeError, "destination exists"):
                 recovery.restore(args)
+
+    def test_racer_directory_is_never_replaced(self):
+        receipt = self.root / "receipt.json"
+        recovery.write_receipt(receipt, {
+            "schema": recovery.SCHEMA, "status": "remote-snapshot-verified-not-restored",
+            "source_path": str(self.source), "snapshot_id": "a" * 64, "entries": recovery.tree(self.source)
+        })
+        args = type("Args", (), {"receipt": receipt, "into": self.root / "recovery", "apply": True})()
+        def fake_restic(argv, *, capture=False):
+            destination = Path(argv[-1]) / self.source.relative_to("/")
+            destination.parent.mkdir(parents=True)
+            shutil.copytree(self.source, destination)
+            args.into.mkdir()
+            (args.into / "racer").write_text("keep")
+            return ""
+        with patch.object(recovery, "private_env"), patch.object(recovery.shutil, "which", return_value="/usr/bin/rbq"), patch.object(recovery, "run", side_effect=fake_restic), patch.object(recovery, "fsck"):
+            with self.assertRaises(FileExistsError):
+                recovery.restore(args)
+        self.assertEqual((args.into / "racer").read_text(), "keep")
 
     def test_tampered_recovery_rejected_without_publication(self):
         receipt = self.root / "receipt.json"
