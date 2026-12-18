@@ -143,6 +143,11 @@
       <div class="row"><button id="dash-pair" class="primary">Pair with Dash</button>
         <label class="check"><input type="checkbox" id="dash-read-only" /> read-only</label></div>
     </div>
+    <div id="dash-feedback" class="note small" role="status" aria-live="polite" hidden>
+      <span id="dash-feedback-badge" class="tag"></span>
+      <strong id="dash-feedback-title"></strong>
+      <p id="dash-feedback-action" style="margin:6px 0 0"></p>
+    </div>
     <div id="dash-pairing"></div>
     <details class="small">
       <summary>Android support diagnostics (optional)</summary>
@@ -348,13 +353,51 @@ function renderPaired(list, quic) {
 }
 
 // ── Dash pairing ──
-let dashActive = null, dashTimer = null;
+let dashActive = null, dashTimer = null, dashBusy = false, dashPaused = false;
+let dashResume = null;
+// All display text and diagnostic reasons are selected locally. A rejected
+// command may be any value; never render, copy or send its raw contents.
+const pairIssues = Object.assign(Object.create(null), {
+  invalid_origin: ["Check the Dash address", "Enter an HTTPS origin such as https://dash.ragbaz.cc, without a path."],
+  invalid_label: ["Check this device’s name", "Use 1–64 visible characters, without control characters."],
+  invalid_lifetime: ["Invalid pairing lifetime", "Update Rebeqah and try again."],
+  transport: ["Couldn’t reach Dash", "Check whether the same Dash address opens in Chrome. If it does, reconnect Wi-Fi and retry; the app’s network may differ from Chrome’s."],
+  endpoint_unavailable: ["Pairing endpoint not found", "Try https://dash.ragbaz.cc directly, not a redirecting alias. On a self-hosted Dash, ask its operator whether RBQ device pairing is supported."],
+  server_unavailable: ["Dash can’t process pairing right now", "Wait a minute and retry. If it persists, copy the local report for the Dash operator."],
+  rate_limited: ["Dash asked this device to slow down", "Wait a minute before retrying."],
+  request_refused: ["Dash rejected the pairing", "Check the address and device name. If it persists, copy the local report for the Dash operator."],
+  invalid_reply: ["Dash sent an incompatible reply", "Check that the Dash address is correct and that the Chromebook’s date and time are automatic. If it persists, update Dash and Rebeqah."],
+  local_store_unavailable: ["Rebeqah’s private storage is unavailable", "Run the offline storage check below. Free some space if needed, then restart Rebeqah. Do not clear app data to troubleshoot."],
+  pending_store_cancelled: ["Rebeqah couldn’t save the pairing", "Dash cancelled the request. Run the offline storage check below before retrying."],
+  pending_store_unconfirmed: ["Rebeqah couldn’t save the pairing", "Dash cancellation couldn’t be confirmed. Do not approve the old request; let it expire. Then run the offline storage check below."],
+  pending_missing: ["The local pairing request is missing", "Start a new pairing and approve only the newly displayed matching code."],
+  credential_store_failed: ["Rebeqah couldn’t keep the credential", "Run the offline storage check below. Check Dash for this device and revoke the credential if it is still active before pairing again."],
+  unexpected: ["Pairing couldn’t continue", "Copy the local diagnostic report and retry. Do not approve a request unless its matching code is visible in Rebeqah."],
+});
+const safePairReason = (value) => typeof value === "string" && Object.hasOwn(pairIssues,value) ? value : "unexpected";
+function showDashFeedback(badge, title, action, kind = "") {
+  const box = $("#dash-feedback"), label = $("#dash-feedback-badge");
+  label.className = "tag" + (kind ? " " + kind : "");
+  label.textContent = badge;
+  $("#dash-feedback-title").textContent = title;
+  $("#dash-feedback-action").textContent = action;
+  box.hidden = false;
+}
+function showPairFailure(value, stage) {
+  const reason = safePairReason(value);
+  const event = stage === "begin"
+    ? (reason === "pending_store_cancelled" || reason === "pending_store_unconfirmed" ? "pair_pending_store_failed" : "pair_begin_failed")
+    : (reason === "credential_store_failed" ? "pair_credential_store_failed" : "pair_poll_failed");
+  recordDiagnostic(event, stage, reason);
+  showDashFeedback("Action needed", ...pairIssues[reason], "warn");
+  return reason;
+}
 let diagnosticEvent = null, diagnosticCheck = null;
 const diagnosticHistory = [];
-const diagnosticReport = () => JSON.stringify({schema:"rebeqah.local-report/v1",check:diagnosticCheck,events:diagnosticHistory}, null, 2);
+const diagnosticReport = () => JSON.stringify({schema:"rebeqah.local-report/v2",check:diagnosticCheck,events:diagnosticHistory}, null, 2);
 const showDiagnostics = () => { $("#diag-output").textContent = diagnosticReport(); };
-function recordDiagnostic(event) {
-  diagnosticHistory.push({at:new Date().toISOString(),event});
+function recordDiagnostic(event, stage = null, reason = null) {
+  diagnosticHistory.push({at:new Date().toISOString(),event,...(stage && reason ? {stage,reason} : {})});
   if (diagnosticHistory.length > 32) diagnosticHistory.shift();
   showDiagnostics();
   diagnosticEvent = event;
@@ -415,39 +458,66 @@ function renderDash(status) {
     </li>`;
   }).join("") : "";
   // A pairing left unfinished (app closed): offer to resume it.
-  if (!dashActive && status.pending.length) {
+  if (!dashPaused && !dashBusy && !dashActive && status.pending.length) {
     const p = status.pending[0];
     if (p.expires_at * 1000 > Date.now()) startDashPoll(p);
   }
 }
 function startDashPoll(p) {
+  dashPaused = false; dashResume = null;
   dashActive = p; renderDashPairing(p);
+  showDashFeedback("Step 2 of 3", "Waiting for approval in Dash", "Open the approval link and compare the matching codes.");
   clearTimeout(dashTimer);
   async function poll() {
     try {
       const progress = await invoke("dash_pair_poll", { pairingId: p.pairing_id });
       if (dashActive !== p) return;
-      if (progress.credential) { recordDiagnostic("pair_succeeded"); toast("Paired with Dash"); stopDashPoll(); refresh(); }
-      else if (progress.state !== "pending" && progress.state !== "approved") { toast(`Pairing ${progress.state}`); stopDashPoll(); refresh(); }
-      else if (progress.state === "approved" && $("#dash-wait")) $("#dash-wait").textContent = "Approved; collecting the credential…";
-    } catch (e) { if (dashActive !== p) return; recordDiagnostic(String(e).includes("credential could not be stored") ? "pair_credential_store_failed" : "pair_poll_failed"); toast(String(e)); stopDashPoll(); refresh(); }
+      if (progress.credential) {
+        recordDiagnostic("pair_succeeded");
+        showDashFeedback("Paired", "Paired with Dash", "Use Check to verify this device’s saved credential.", "ok");
+        stopDashPoll(); refresh();
+      } else if (progress.state !== "pending" && progress.state !== "approved") {
+        showDashFeedback("Pairing ended", "This request can’t be approved anymore", "Start a new pairing and compare the new matching code.", "warn");
+        stopDashPoll(); refresh();
+      } else if (progress.state === "approved" && $("#dash-wait")) {
+        $("#dash-wait").textContent = "Approved; collecting the credential…";
+        showDashFeedback("Step 3 of 3", "Approved in Dash", "Rebeqah is collecting and storing this device’s credential.");
+      }
+    } catch (e) {
+      if (dashActive !== p) return;
+      const reason = showPairFailure(e, "poll");
+      dashPaused = true;
+      if (["transport","server_unavailable","rate_limited"].includes(reason)) {
+        dashResume = p; $("#dash-pair").textContent = "Resume pairing";
+      }
+      stopDashPoll(); refresh();
+    }
     if (dashActive === p) dashTimer = setTimeout(poll, 3000);
   }
   dashTimer = setTimeout(poll, 3000);
 }
 function stopDashPoll() { clearTimeout(dashTimer); dashTimer = null; dashActive = null; renderDashPairing(null); }
 $("#dash-pair").addEventListener("click", async () => {
-  if (dashActive) return toast("A pairing is already waiting for approval");
+  if (dashActive || dashBusy) return;
+  const button = $("#dash-pair");
+  button.textContent = "Pair with Dash";
+  if (dashResume && dashResume.expires_at * 1000 > Date.now()) {
+    startDashPoll(dashResume); return;
+  }
+  dashResume = null;
+  dashBusy = true; button.disabled = true;
+  showDashFeedback("Step 1 of 3", "Contacting Dash", "Rebeqah is asking Dash for a new pairing request.");
   try {
     const p = await invoke("dash_pair_begin", { dash: $("#dash-url").value.trim(), label: $("#dash-label").value,
       readOnly: $("#dash-read-only").checked, days: 30 });
     startDashPoll(p);
-  } catch (e) { recordDiagnostic(String(e).includes("could not keep the pending pairing") ? "pair_pending_store_failed" : "pair_begin_failed"); toast(String(e)); }
+  } catch (e) { showPairFailure(e, "begin"); }
+  finally { dashBusy = false; button.disabled = false; }
 });
 document.addEventListener("click", async (event) => {
   const d = event.target?.dataset ?? {};
   try {
-    if (d.dashCancel) { await invoke("dash_pair_cancel", { pairingId: d.dashCancel }); stopDashPoll(); toast("Pairing cancelled"); refresh(); }
+    if (d.dashCancel) { await invoke("dash_pair_cancel", { pairingId: d.dashCancel }); stopDashPoll(); showDashFeedback("Cancelled", "Pairing cancelled", "Start a new pairing whenever you’re ready."); refresh(); }
     else if (d.dashSend) {
       const id = d.dashSend, button = event.target;
       const show = (text) => { dashReports[id] = text; const el = document.querySelector(`[data-dash-report="${CSS.escape(id)}"]`); if (el) el.textContent = text; };

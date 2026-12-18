@@ -43,6 +43,53 @@ pub struct Progress {
     pub credential: Option<Descriptor>,
 }
 
+/// Only these machine-readable values cross the Tauri boundary. Neither a
+/// server response nor a local path, label, pairing ID or token is serialized.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PairFailure {
+    InvalidOrigin,
+    InvalidLabel,
+    InvalidLifetime,
+    Transport,
+    EndpointUnavailable,
+    ServerUnavailable,
+    RateLimited,
+    RequestRefused,
+    InvalidReply,
+    LocalStoreUnavailable,
+    PendingStoreCancelled,
+    PendingStoreUnconfirmed,
+    PendingMissing,
+    CredentialStoreFailed,
+    Unexpected,
+}
+
+impl PairFailure {
+    fn from_wire(error: anyhow::Error) -> Self {
+        if error.is::<pairing::Lost>() {
+            Self::Transport
+        } else if error.is::<pairing::InvalidReply>() {
+            Self::InvalidReply
+        } else if let Some(refused) = error.downcast_ref::<pairing::Refused>() {
+            match refused.status {
+                300..=399 | 404 | 405 => Self::EndpointUnavailable,
+                429 => Self::RateLimited,
+                500..=599 => Self::ServerUnavailable,
+                _ => Self::RequestRefused,
+            }
+        } else {
+            // The core currently surfaces claim cleanup failures through
+            // anyhow text. Classify locally; never return the text or its ID.
+            if error.to_string().starts_with("the credential could not be stored") {
+                Self::CredentialStoreFailed
+            } else {
+                Self::Unexpected
+            }
+        }
+    }
+}
+
 fn now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -74,39 +121,40 @@ impl DashLink {
         label: &str,
         read_only: bool,
         days: u64,
-    ) -> Result<PendingSummary, String> {
-        let dash = Dash::new(dash).map_err(|e| format!("{e:#}"))?;
+    ) -> Result<PendingSummary, PairFailure> {
+        let dash = Dash::new(dash).map_err(|_| PairFailure::InvalidOrigin)?;
+        if !pairing::valid_label(label.trim()) {
+            return Err(PairFailure::InvalidLabel);
+        }
         let mut scopes = vec![Scope::Describe, Scope::List, Scope::Read];
         if !read_only {
             scopes.push(Scope::Append);
         }
         if !(1..=90).contains(&days) {
-            return Err("a paired credential lives 1 to 90 days".into());
+            return Err(PairFailure::InvalidLifetime);
         }
         let pending = pairing::begin(&dash, label.trim(), &scopes, days * 86_400)
-            .map_err(|e| format!("{e:#}"))?;
-        if let Err(error) = self.pending.save(&pending) {
+            .map_err(PairFailure::from_wire)?;
+        if self.pending.save(&pending).is_err() {
             // Dash has already accepted the request. Do not leave an
             // approvable request behind when we cannot retain its claim nonce.
             return Err(match pairing::cancel(&dash, &pending) {
-                Ok(_) => format!("{error:#}; the pairing was cancelled at Dash. Try again."),
-                Err(_) => format!(
-                    "{error:#}; Dash could not be reached to cancel the request. Do not approve it; let it expire."
-                ),
+                Ok(_) => PairFailure::PendingStoreCancelled,
+                Err(_) => PairFailure::PendingStoreUnconfirmed,
             });
         }
         Ok(pending.summary())
     }
 
     /// Check a pairing once; if approved, collect and store the credential.
-    pub fn poll(&self, pairing_id: &str) -> Result<Progress, String> {
+    pub fn poll(&self, pairing_id: &str) -> Result<Progress, PairFailure> {
         let pending = self
             .pending
             .load(pairing_id)
-            .map_err(|e| format!("{e:#}"))?;
-        let dash = Dash::new(&pending.dash).map_err(|e| format!("{e:#}"))?;
+            .map_err(|_| PairFailure::PendingMissing)?;
+        let dash = Dash::new(&pending.dash).map_err(|_| PairFailure::InvalidOrigin)?;
         let (state, outcome) = pairing::step(&dash, &pending, &self.store, &self.pending)
-            .map_err(|e| format!("{e:#}"))?;
+            .map_err(PairFailure::from_wire)?;
         Ok(Progress {
             state,
             credential: match outcome {
@@ -275,5 +323,26 @@ impl DashLink {
             .collect();
         rbq_native::repository_sync::push(&repository, storage, &source, &layers)
             .map_err(|error| self.refusal(key_id, error))
+    }
+}
+
+#[cfg(test)]
+mod pairing_failure_tests {
+    use super::*;
+
+    #[test]
+    fn wire_errors_are_reduced_to_static_codes() {
+        assert_eq!(
+            PairFailure::from_wire(pairing::Lost.into()),
+            PairFailure::Transport
+        );
+        assert_eq!(
+            PairFailure::from_wire(pairing::InvalidReply("server-controlled detail").into()),
+            PairFailure::InvalidReply
+        );
+        assert_eq!(
+            serde_json::to_string(&PairFailure::InvalidReply).unwrap(),
+            "\"invalid_reply\""
+        );
     }
 }
