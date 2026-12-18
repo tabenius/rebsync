@@ -20,6 +20,8 @@ import tempfile
 from datetime import datetime, timezone
 
 SCHEMA = "rbq.s3-layer-recovery.v1"
+MAX_RECEIPT_BYTES = 64 * 1024 * 1024
+MAX_ENTRIES = 100_000
 
 
 def fail(message: str) -> None:
@@ -82,6 +84,8 @@ def tree(path: Path) -> list[dict[str, object]]:
                 while block := handle.read(1024 * 1024):
                     digest.update(block)
                     size += len(block)
+            if len(entries) >= MAX_ENTRIES:
+                fail("storage inventory exceeds receipt entry budget")
             entries.append({
                 "path": child.relative_to(path).as_posix(),
                 "bytes": size,
@@ -170,7 +174,13 @@ def backup(args: argparse.Namespace) -> None:
 
 
 def restore(args: argparse.Namespace) -> None:
-    receipt = json.loads(args.receipt.read_text(encoding="utf-8"))
+    if args.receipt.is_symlink() or not args.receipt.is_file():
+        fail("receipt must be a regular, non-symlink file")
+    with args.receipt.open("rb") as handle:
+        raw = handle.read(MAX_RECEIPT_BYTES + 1)
+    if len(raw) > MAX_RECEIPT_BYTES:
+        fail("receipt exceeds byte budget")
+    receipt = json.loads(raw)
     if receipt.get("schema") != SCHEMA or receipt.get("status") != "remote-snapshot-verified-not-restored":
         fail("invalid or unsupported receipt")
     identifier = receipt.get("snapshot_id")
@@ -182,8 +192,20 @@ def restore(args: argparse.Namespace) -> None:
             or ".." in source.parts or source != source.resolve(strict=False)):
         fail("invalid or non-normalized source path")
     entries = receipt.get("entries")
-    if not isinstance(entries, list) or not entries:
-        fail("receipt has no file manifest")
+    if not isinstance(entries, list) or not entries or len(entries) > MAX_ENTRIES:
+        fail("receipt has no bounded file manifest")
+    previous = ""
+    for entry in entries:
+        if not isinstance(entry, dict) or set(entry) != {"path", "bytes", "sha256"}:
+            fail("invalid receipt inventory entry")
+        name, size, digest = entry["path"], entry["bytes"], entry["sha256"]
+        if (not isinstance(name, str) or not name or "\x00" in name
+                or name <= previous or any(part in ("", ".", "..") for part in name.split("/"))
+                or type(size) is not int or size < 0
+                or not isinstance(digest, str) or len(digest) != 64
+                or any(c not in "0123456789abcdef" for c in digest)):
+            fail("invalid or unordered receipt inventory")
+        previous = name
     if args.into.is_symlink() or args.into.exists():
         fail("restore destination exists; refusing any overwrite")
     if not args.apply:
@@ -200,6 +222,7 @@ def restore(args: argparse.Namespace) -> None:
     if destination.exists() or destination.is_symlink():
         fail("restore destination already exists")
     scratch = Path(tempfile.mkdtemp(prefix=".rbq-restic-verify-", dir=parent))
+    reserved = False
     try:
         run(["restic", "restore", identifier, "--target", str(scratch)])
         restored_root = scratch / source.relative_to("/")
@@ -207,15 +230,27 @@ def restore(args: argparse.Namespace) -> None:
             fail("restored bytes do not match the owner-side receipt; destination not published")
         fsck(restored_root)
         # Only after byte-for-byte validation and rbq structural verification.
-        scratch.rename(destination)
+        # Reserve the final name exclusively; plain rename can overwrite an empty
+        # directory on POSIX. Publish the verified tree as a child of our private
+        # reservation. No directory-fsync/crash-durability claim is made.
+        destination.mkdir(mode=0o700, exist_ok=False)
+        reserved = True
+        published = destination / "verified"
+        scratch.rename(published)
         print(json.dumps({
-            "status": "independently-restored-structurally-verified",
+            "status": "restored-structurally-verified",
             "snapshot_id": identifier, "files": len(entries),
-            "restored_storage_root": str(destination / source.relative_to("/")),
+            "restored_storage_root": str(published / source.relative_to("/")),
+            "independent_environment": "not-assessed-by-script",
             "owner_format_validation": "run application-specific validators before claiming owner recovery",
         }))
     except BaseException:
-        shutil.rmtree(scratch)
+        shutil.rmtree(scratch, ignore_errors=True)
+        if reserved:
+            try:
+                destination.rmdir()
+            except OSError:
+                pass  # never delete nonempty or concurrently modified destinations
         raise
 
 
@@ -232,7 +267,15 @@ def main() -> int:
     recovery.add_argument("--receipt", type=Path, required=True)
     recovery.add_argument("--into", type=Path, required=True)
     recovery.add_argument("--apply", action="store_true")
+    sub.add_parser('capabilities', help='print portable encrypted-restic workflow declaration; no network or credentials')
     args = parser.parse_args()
+    if args.command == 'capabilities':
+        print(json.dumps({'schema':'ragbaz.substrate-report/1','producer':'rebsync','substrates':[{
+            'id':'restic-s3-workflow','configured':None,'atomic_create_if_absent':False,
+            'durable_publication':False,'range_reads':False,'range_mode':'none','transactions':False,
+            'maximum_object_bytes':None,'encrypted_at_rest':True,'independent_recovery':False,'resumable':False,
+        }]}))
+        return 0
     try:
         (backup if args.command == "backup" else restore)(args)
         return 0

@@ -48,8 +48,6 @@ use std::{
 pub const PROTOCOL: &str = "rbq-peer/1";
 
 #[cfg(feature = "peer-quic")]
-pub mod dns;
-#[cfg(feature = "peer-quic")]
 pub mod pairing;
 #[cfg(feature = "peer-quic")]
 pub mod quic;
@@ -113,17 +111,6 @@ pub enum Target {
         port: u16,
         peer: Option<String>,
     },
-    /// `dns://ZONE@HOST:PORT`: QUIC tunnelled inside DNS queries to the
-    /// server authoritative for `ZONE` at `HOST:PORT` (its resolver). A
-    /// last-resort path for a network that blocks all but DNS; the client
-    /// still pins `peer`, and the tunnel only carries the TLS 1.3 ciphertext.
-    #[cfg(feature = "peer-quic")]
-    Dns {
-        zone: String,
-        host: String,
-        port: u16,
-        peer: Option<String>,
-    },
     #[cfg(unix)]
     Unix {
         path: PathBuf,
@@ -155,20 +142,6 @@ impl Target {
                     peer: None,
                 })
             }
-            #[cfg(feature = "peer-quic")]
-            "dns" => {
-                let (zone, authority) = rest
-                    .split_once('@')
-                    .context("dns target must be ZONE@HOST:PORT")?;
-                dns::parse_zone(zone).context("invalid DNS zone")?;
-                let (host, port) = host_port(scheme, authority)?;
-                Ok(Self::Dns {
-                    zone: zone.trim_matches('.').to_owned(),
-                    host,
-                    port,
-                    peer: None,
-                })
-            }
             "unix" => unix_path(rest, false),
             "unix-dgram" | "unix+datagram" => unix_path(rest, true),
             "http" | "https" => {
@@ -190,10 +163,6 @@ impl Target {
             Self::Tcp { host, port } => format!("tcp://{}", authority(host, *port)),
             #[cfg(feature = "peer-quic")]
             Self::Quic { host, port, .. } => format!("quic://{}", authority(host, *port)),
-            #[cfg(feature = "peer-quic")]
-            Self::Dns {
-                zone, host, port, ..
-            } => format!("dns://{zone}@{}", authority(host, *port)),
             #[cfg(unix)]
             Self::Unix { path } => format!("unix://{}", path.display()),
             #[cfg(unix)]
@@ -220,7 +189,7 @@ impl Target {
                 }
             }
             #[cfg(feature = "peer-quic")]
-            Self::Quic { .. } | Self::Dns { .. } => false,
+            Self::Quic { .. } => false,
             #[cfg(unix)]
             _ => false,
         }
@@ -291,7 +260,7 @@ pub fn parse_target(connection: &str, token: Option<&str>) -> Result<(Target, Op
     #[allow(unused_mut)]
     let mut target = Target::parse(location)?;
     #[cfg(feature = "peer-quic")]
-    if let Target::Quic { peer, .. } | Target::Dns { peer, .. } = &mut target {
+    if let Target::Quic { peer, .. } = &mut target {
         let pin = query
             .split('&')
             .find_map(|pair| pair.strip_prefix("peer="))
@@ -1204,11 +1173,8 @@ pub fn connect_paired(
     if let Some(token) = &token {
         validate_token(token)?;
     }
-    if let Target::Dns { .. } = target {
-        return connect_dns(target, token, Some(identity));
-    }
     let Target::Quic { host, port, peer } = target else {
-        bail!("paired connections use quic:// or dns://; other transports need a token");
+        bail!("paired connections use quic://; other transports need a token");
     };
     let peer = peer
         .as_deref()
@@ -1313,123 +1279,11 @@ fn connect_link(target: &Target, token: String) -> Result<Box<dyn Link>> {
                 .context("a quic connection needs the server's peer id (&peer=...)")?;
             Ok(Box::new(quic::QuicLink::connect(host, *port, peer, token)?))
         }
-        #[cfg(feature = "peer-quic")]
-        Target::Dns { .. } => connect_dns(target, Some(token), None),
         #[cfg(unix)]
         Target::Unix { path } => Ok(Box::new(StreamLink::unix(path, token)?)),
         #[cfg(unix)]
         Target::UnixDatagram { path } => Ok(Box::new(DatagramLink::connect(path, token)?)),
     }
-}
-
-/// A QUIC link whose packets ride a DNS tunnel. It owns the client relay so
-/// the tunnel lives exactly as long as the link; every operation is the
-/// inner QUIC link's, so pinning, pairing and encryption are unchanged.
-#[cfg(feature = "peer-quic")]
-struct RelayLink {
-    description: String,
-    inner: quic::QuicLink,
-    _relay: dns::client::Relay,
-}
-
-#[cfg(feature = "peer-quic")]
-impl Link for RelayLink {
-    fn describe(&self) -> String {
-        self.description.clone()
-    }
-    fn list_limit(&self, requested: usize) -> usize {
-        self.inner.list_limit(requested)
-    }
-    fn status(&mut self) -> Result<Status> {
-        self.inner.status()
-    }
-    fn list(&mut self, prefix: &str, after: &str, limit: usize) -> Result<ListingPage> {
-        self.inner.list(prefix, after, limit)
-    }
-    fn get(&mut self, key: &str) -> Result<Vec<u8>> {
-        self.inner.get(key)
-    }
-    fn put(&mut self, key: &str, bytes: &[u8]) -> Result<bool> {
-        self.inner.put(key, bytes)
-    }
-    fn get_range(&mut self, key: &str, offset: u64, length: u64) -> Result<(Vec<u8>, u64)> {
-        self.inner.get_range(key, offset, length)
-    }
-    fn call(&mut self, request: Request, body: Option<&[u8]>) -> Result<Response> {
-        self.inner.call(request, body)
-    }
-}
-
-/// Start a client relay for a `dns://` target and return it together with an
-/// equivalent `quic://` target on the loopback port the relay listens on,
-/// carrying the same pin. The relay must outlive any use of that target: it
-/// is the only path from the loopback QUIC socket to the DNS server. Used by
-/// connecting and by pairing over DNS.
-#[cfg(feature = "peer-quic")]
-pub fn dns_relay(target: &Target) -> Result<(dns::client::Relay, Target)> {
-    let Target::Dns {
-        zone,
-        host,
-        port,
-        peer,
-    } = target
-    else {
-        bail!("not a dns:// target");
-    };
-    let zone_labels = dns::parse_zone(zone)?;
-    let server = (host.as_str(), *port)
-        .to_socket_addrs()
-        .with_context(|| format!("resolve the DNS server {host}:{port}"))?
-        .next()
-        .with_context(|| format!("no address for the DNS server {host}:{port}"))?;
-    let relay = dns::client::relay(server, zone_labels)?;
-    let quic = Target::Quic {
-        host: "127.0.0.1".into(),
-        port: relay.local.port(),
-        peer: peer.clone(),
-    };
-    Ok((relay, quic))
-}
-
-/// Open a DNS-tunnelled QUIC link: start a local relay to the zone's server,
-/// then run the ordinary QUIC client over loopback to it, pinning `peer`.
-/// With an `identity`, a paired device authenticates with its key; otherwise
-/// a `token` is required, exactly as for a direct QUIC connection.
-#[cfg(feature = "peer-quic")]
-pub fn connect_dns(
-    target: &Target,
-    token: Option<String>,
-    identity: Option<&quic::Identity>,
-) -> Result<Box<dyn Link>> {
-    let (relay, quic) = dns_relay(target)?;
-    let Target::Quic {
-        host,
-        port,
-        peer: Some(peer),
-    } = &quic
-    else {
-        bail!("a dns connection needs the server's peer id (&peer=...)");
-    };
-    let inner = match identity {
-        Some(identity) => quic::QuicLink::connect_as(
-            host,
-            *port,
-            peer,
-            token.unwrap_or_default(),
-            Some(identity),
-        )?,
-        None => quic::QuicLink::connect(
-            host,
-            *port,
-            peer,
-            token.context("a dns connection needs a token or a pairing")?,
-        )?,
-    };
-    Ok(Box::new(RelayLink {
-        description: target.describe(),
-        inner,
-        _relay: relay,
-    }))
 }
 
 // ---------------------------------------------------------------------------
@@ -2375,10 +2229,6 @@ impl Server {
             Target::Quic { .. } => {
                 bail!("a quic listener needs an identity; use Server::bind_quic")
             }
-            #[cfg(feature = "peer-quic")]
-            Target::Dns { .. } => {
-                bail!("a dns listener needs an identity; use Server::bind_dns")
-            }
             #[cfg(unix)]
             Target::Unix { path } => Self::bind_unix(path, service, replace_stale),
             #[cfg(unix)]
@@ -2517,61 +2367,6 @@ impl Server {
             cleanup: vec![path.to_path_buf()],
             target: Target::UnixDatagram {
                 path: path.to_path_buf(),
-            },
-        })
-    }
-
-    /// Serve the store inside DNS: a QUIC server on loopback, with a DNS
-    /// bridge on `host:port` (the zone's resolver, typically `0.0.0.0:53`)
-    /// in front of it. One identity, one stop flag for both halves.
-    #[cfg(feature = "peer-quic")]
-    pub fn bind_dns(
-        zone: &str,
-        host: &str,
-        port: u16,
-        service: Service,
-        identity: &quic::Identity,
-    ) -> Result<Self> {
-        let zone_labels = dns::parse_zone(zone)?;
-        let dns_bind = (host, port)
-            .to_socket_addrs()
-            .with_context(|| format!("resolve the DNS bind address {host}:{port}"))?
-            .next()
-            .with_context(|| format!("no address for {host}:{port}"))?;
-        // The real QUIC server, reachable only over loopback; the bridge is
-        // its sole front door.
-        let quic = Self::bind_quic("127.0.0.1", 0, service, identity)?;
-        let Target::Quic {
-            host: qh,
-            port: qp,
-            peer,
-        } = &quic.target
-        else {
-            bail!("bind_quic did not yield a QUIC target");
-        };
-        let quic_loopback: std::net::SocketAddr = format!("{qh}:{qp}")
-            .parse()
-            .context("the loopback QUIC address is malformed")?;
-        let peer = peer.clone();
-        // Share QUIC's stop flag so one shutdown ends the bridge too.
-        let (bound, bridge_join) =
-            dns::server::bridge(dns_bind, quic_loopback, zone_labels, quic.stop.clone())?;
-        let Server {
-            stop,
-            mut joins,
-            cleanup,
-            ..
-        } = quic;
-        joins.push(bridge_join);
-        Ok(Self {
-            stop,
-            joins,
-            cleanup,
-            target: Target::Dns {
-                zone: zone.trim_matches('.').to_owned(),
-                host: bound.ip().to_string(),
-                port: bound.port(),
-                peer,
             },
         })
     }

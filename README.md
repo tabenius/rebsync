@@ -1126,30 +1126,9 @@ rbq peer selftest
   rbq peer reach phone        # try every path at once: which answer, how fast
   rbq peer pair list          # each server's paths, labelled (local network, Tailscale, …)
   ```
-- **DNS tunnel (`dns://`), a last resort.** Where a network blocks everything
-  but name resolution — a captive portal, a censoring ISP, a state firewall
-  that still answers DNS — rbq can carry QUIC inside DNS queries. The server
-  runs an ordinary QUIC endpoint on loopback with a DNS bridge in front of
-  it; the client runs an ordinary QUIC client over a local relay that
-  fragments its packets into queries and reassembles the answers. **Nothing
-  about the security model changes:** the client still pins the server's key,
-  a paired client still authenticates with its own key, and every byte is
-  already TLS 1.3 ciphertext before DNS sees it. It is slow (a QUIC packet is
-  many queries) and plainly a tunnel to anyone watching — this is
-  **censorship circumvention, not stealth**. Direct mode only: the client
-  sends to a host running the server on UDP/53 (or any port), as its own
-  resolver; tunnelling through a recursive resolver is not implemented.
-
-  ```bash
-  # On a reachable host (e.g. a VPS), authoritative for a zone you control:
-  sudo rbq peer serve --listen 'dns://sync.example.net@0.0.0.0:53'
-  # From the restricted network — pair once, then reach it by pin:
-  rbq peer pair join 'rbq+dns://sync.example.net@SERVER:53?peer=ID&pair=SECRET'
-  rbq peer pull   'rbq+dns://sync.example.net@SERVER:53?peer=ID'
-  ```
 - **No mesh integration.** A relay must carry one of these transports (QUIC
-  over any IP path, including mesh overlays, DNS, or a local socket); rbq does
-  not talk to OSHI or other mesh APIs directly.
+  over any IP path, including mesh overlays, or a local socket); rbq does not
+  talk to OSHI or other mesh APIs directly.
 
 ## Android compile check
 

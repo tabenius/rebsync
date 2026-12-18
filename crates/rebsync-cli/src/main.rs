@@ -893,12 +893,34 @@ enum StorageAction {
     Path,
     /// Write, read, verify and delete a probe object.
     Check,
+    /// Portable declaration for the read-only storage handle (no probe writes).
+    Capabilities,
     /// Check every layer snapshot: chunk and whole-file digests (read-only).
     Fsck {
         /// Restrict to these layers (mneme, frog, agenda, git, hypomnema, binaries).
         #[arg(long = "layer")]
         layers: Vec<String>,
     },
+}
+
+#[cfg(feature = "storage")]
+fn storage_capabilities(config: &rbq_native::Config) -> Result<i32> {
+    use rbq_native::{FsObjectStorage, ObjectStorage};
+    let store = FsObjectStorage::open_read_only(&config.storage.root)?;
+    let c = store.capabilities();
+    println!("{}", serde_json::to_string_pretty(&serde_json::json!({
+        "schema": "ragbaz.substrate-report/1",
+        "producer": "rebsync",
+        "substrates": [{
+            "id": "filesystem-read-only", "configured": true,
+            "atomic_create_if_absent": false, "durable_publication": false,
+            "range_reads": c.range_reads, "range_mode": if c.range_reads { "direct" } else { "none" },
+            "transactions": false, "maximum_object_bytes": c.maximum_object_bytes.map(|n| n.to_string()),
+            "encrypted_at_rest": c.encrypted_at_rest, "independent_recovery": c.independent_recovery,
+            "resumable": false,
+        }]
+    }))?);
+    Ok(0)
 }
 
 #[cfg(feature = "storage")]
@@ -3005,6 +3027,7 @@ fn entry() -> Result<i32> {
                 return Ok(0);
             }
             StorageAction::Check => return storage_check(&config.config, cli.json),
+            StorageAction::Capabilities => return storage_capabilities(&config.config),
             StorageAction::Fsck { layers } => return storage_fsck(&config.config, layers),
         },
         Some(Action::Mneme { command }) => return mneme_action(&config.config, command, cli.json),
