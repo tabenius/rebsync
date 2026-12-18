@@ -154,3 +154,22 @@ packs or encoded representations without changing the recipe. A new catalog
 publication currently requires a complete loose CAS; an alternative source
 cannot yet authorize publication. The CAS and catalog do not expose a network
 endpoint or change legacy v1 readers.
+
+## Explicit S0 guarantees
+
+Every ObjectStorage implementation must declare all StorageCapabilities
+fields; unknown limits are None, never unlimited. The memory backend and
+native filesystem adapter support ranges and, on qualified media, exclusive
+creation. Neither provides multi-object transactions, encryption at rest,
+independent recovery or resumable publication at S0. Native filesystem
+directory sync is best effort, and ordinary object-store writes do not prove
+crash durability, so durable_publication is false. Owner-only permissions
+are separate from confidentiality. Scoped wrappers forward the actual
+backend's declaration; unavailable follow-storage reports no guarantees.
+The old arch-none host ABI cannot convey newer fields and therefore reports
+them conservatively.
+
+CAS imposes its own 64 MiB chunk limit and verified reconstruction on top
+of S0. A verified local read is not independent recovery. Backup engines,
+remote replicas and transfer checkpoint protocols must declare their own
+capabilities separately before a caller can rely on them.
