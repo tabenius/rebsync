@@ -674,8 +674,24 @@ pub fn join(
     store: &TrustStore,
     name: Option<String>,
 ) -> Result<Paired> {
+    join_recording(target, secret, store, name, None)
+}
+
+/// [`join`], but for a tunnel pairing (`advertise` is the `dns://…` string):
+/// the loopback `quic://` address the relay listens on is meaningless later,
+/// and a paired address must be `quic://`, so only the server's own offered
+/// paths are recorded. The device still reconnects over DNS with the full
+/// `dns://` connection string; `paired:NAME` then uses the direct paths when
+/// the network allows them.
+pub fn join_recording(
+    target: &super::Target,
+    secret: &str,
+    store: &TrustStore,
+    name: Option<String>,
+    advertise: Option<String>,
+) -> Result<Paired> {
     let super::Target::Quic { host, port, peer } = target else {
-        bail!("pairing is only offered over quic://");
+        bail!("pairing is only offered over quic:// (dns:// goes through a relay)");
     };
     let pin = peer
         .as_deref()
@@ -692,16 +708,24 @@ pub fn join(
         described.role == Role::Card && described.subject.peer == pin,
         "the server's card is not for the key it presented"
     );
-    let used = super::Target::Quic {
-        host: host.clone(),
-        port: *port,
-        peer: None,
-    }
-    .describe();
-    // The address that just worked, then every path the server offered.
-    let addresses = merge_addresses(&used, &described.subject.addresses);
+    let addresses = match &advertise {
+        // A tunnel pairing: the loopback is useless and dns:// cannot be a
+        // paired address, so keep only the server's own offered quic paths.
+        Some(_) => described.subject.addresses.clone(),
+        // A direct pairing: the address that worked, then the offered paths.
+        None => {
+            let used = super::Target::Quic {
+                host: host.clone(),
+                port: *port,
+                peer: None,
+            }
+            .describe();
+            let all = merge_addresses(&used, &described.subject.addresses);
+            let _ = store.remember_path(pin, &used);
+            all
+        }
+    };
     store.add(&server, Role::Server, None, None, name, Some(addresses))?;
-    store.remember_path(pin, &used)?;
     store.server(pin)
 }
 
