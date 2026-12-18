@@ -159,6 +159,34 @@ impl std::fmt::Display for Lost {
 
 impl std::error::Error for Lost {}
 
+/// A non-success Dash response. Clients can classify the HTTP status
+/// without copying server-controlled strings into a user interface or report.
+#[derive(Debug)]
+pub struct Refused {
+    pub status: u16,
+    operation: &'static str,
+    code: String,
+}
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} ({})", self.operation, self.code)
+    }
+}
+
+impl std::error::Error for Refused {}
+
+#[derive(Debug)]
+pub struct InvalidReply(pub &'static str);
+
+impl std::fmt::Display for InvalidReply {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+impl std::error::Error for InvalidReply {}
+
 /// Dash's error code, if the body names one; never the body itself.
 fn error_code(body: &serde_json::Value) -> String {
     body.get("error")
@@ -267,25 +295,28 @@ pub fn begin(dash: &Dash, label: &str, scopes: &[Scope], lifetime_seconds: u64) 
             }),
         )
         .map_err(anyhow::Error::from)?;
-    ensure!(
-        status == 201,
-        "Dash refused the pairing request ({})",
-        error_code(&body)
-    );
+    if status != 201 {
+        return Err(Refused {
+            status,
+            operation: "Dash refused the pairing request",
+            code: error_code(&body),
+        }
+        .into());
+    }
     let code = matching_code(&pairing_id, &nonce_sha256);
     let approval_url = format!("{}/pair/{pairing_id}", dash.origin());
     // Dash must agree on what the person will compare and where they go.
-    ensure!(
-        body.get("pairing_id").and_then(|v| v.as_str()) == Some(pairing_id.as_str())
-            && body.get("matching_code").and_then(|v| v.as_str()) == Some(code.as_str())
-            && body.get("approval_url").and_then(|v| v.as_str()) == Some(approval_url.as_str()),
-        "Dash answered for a different pairing; refusing it"
-    );
+    if body.get("pairing_id").and_then(|v| v.as_str()) != Some(pairing_id.as_str())
+        || body.get("matching_code").and_then(|v| v.as_str()) != Some(code.as_str())
+        || body.get("approval_url").and_then(|v| v.as_str()) != Some(approval_url.as_str())
+    {
+        return Err(InvalidReply("Dash answered for a different pairing; refusing it").into());
+    }
     let expires_at = body
         .get("expires_at")
         .and_then(|v| v.as_u64())
         .filter(|&t| t > now() && t <= now() + 3600)
-        .ok_or_else(|| anyhow!("Dash gave the pairing no plausible expiry"))?;
+        .ok_or(InvalidReply("Dash gave the pairing no plausible expiry"))?;
     Ok(Pending {
         schema: PENDING_SCHEMA.into(),
         dash: dash.origin(),
@@ -484,11 +515,14 @@ pub fn status(dash: &Dash, pending: &Pending) -> Result<State> {
     let (code, body) = dash
         .get(&format!("/api/rbq-pairing/requests/{}", pending.pairing_id))
         .map_err(anyhow::Error::from)?;
-    ensure!(
-        code == 200,
-        "Dash could not report the pairing ({})",
-        error_code(&body)
-    );
+    if code != 200 {
+        return Err(Refused {
+            status: code,
+            operation: "Dash could not report the pairing",
+            code: error_code(&body),
+        }
+        .into());
+    }
     state_of(&body)
 }
 

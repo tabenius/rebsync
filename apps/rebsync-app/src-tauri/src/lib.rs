@@ -399,6 +399,16 @@ async fn send_android_diagnostic(event: String, support_code: String) -> Result<
     }
 }
 
+async fn with_pairing<T: Send + 'static>(
+    app: State<'_, App>,
+    work: impl FnOnce(&dash_link::DashLink) -> Result<T, dash_link::PairFailure> + Send + 'static,
+) -> Result<T, dash_link::PairFailure> {
+    let link = app.dash.clone().map_err(|_| dash_link::PairFailure::LocalStoreUnavailable)?;
+    tauri::async_runtime::spawn_blocking(move || work(&link))
+        .await
+        .map_err(|_| dash_link::PairFailure::Unexpected)?
+}
+
 /// Ask Dash to pair this phone. Returns the matching code and approval URL.
 #[tauri::command]
 async fn dash_pair_begin(
@@ -407,9 +417,9 @@ async fn dash_pair_begin(
     label: String,
     read_only: bool,
     days: u64,
-) -> Result<serde_json::Value, String> {
-    let summary = with_dash(app, move |link| link.begin(&dash, &label, read_only, days)).await?;
-    let mut value = serde_json::to_value(&summary).map_err(|e| e.to_string())?;
+) -> Result<serde_json::Value, dash_link::PairFailure> {
+    let summary = with_pairing(app, move |link| link.begin(&dash, &label, read_only, days)).await?;
+    let mut value = serde_json::to_value(&summary).map_err(|_| dash_link::PairFailure::Unexpected)?;
     value["qr_svg"] = qr(&summary.approval_url).into();
     Ok(value)
 }
@@ -419,8 +429,8 @@ async fn dash_pair_begin(
 async fn dash_pair_poll(
     app: State<'_, App>,
     pairing_id: String,
-) -> Result<dash_link::Progress, String> {
-    with_dash(app, move |link| link.poll(&pairing_id)).await
+) -> Result<dash_link::Progress, dash_link::PairFailure> {
+    with_pairing(app, move |link| link.poll(&pairing_id)).await
 }
 
 #[tauri::command]
