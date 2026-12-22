@@ -7,6 +7,7 @@ pub use chrono;
 pub mod backup;
 pub mod blob;
 pub mod cas;
+pub mod case_share;
 pub mod ci_outputs;
 pub mod credentials;
 pub mod evacuation;

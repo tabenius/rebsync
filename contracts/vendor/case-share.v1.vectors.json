@@ -1,0 +1,726 @@
+{
+  "schema": "ragbaz.case-share-vectors/v1",
+  "notice": "Public test keys (RFC 8032, RFC 7748) and a synthetic case. Never use for a real case.",
+  "owner_card": {
+    "box": {
+      "format": "x25519",
+      "value": "17XoHTNuV4sTuNcG6C0GHjA4yWvOZs3PUNVmuW3buhA"
+    },
+    "created_at": "2026-12-22T09:00:00Z",
+    "schema": "ragbaz.arendenyckelkort/v1",
+    "sign": {
+      "format": "ed25519",
+      "value": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+    },
+    "signature": {
+      "format": "ed25519-jcs-v1",
+      "value": "-yWgw1olhteXjwqVYctpI3nlqwSo3DYSx6WMyNFZbnCKWmqG2OfnH7JvQO3CQOIFSqajjZEhevoqAqwmQeZgDw"
+    }
+  },
+  "recipient": {
+    "card": {
+      "box": {
+        "format": "x25519",
+        "value": "3p7bfXt9wbTTW2HC7OQ1Nz-DQ8hbeGdNrfx-FG-IK08"
+      },
+      "created_at": "2026-12-22T09:00:00Z",
+      "schema": "ragbaz.arendenyckelkort/v1",
+      "sign": {
+        "format": "ed25519",
+        "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+      },
+      "signature": {
+        "format": "ed25519-jcs-v1",
+        "value": "3a8HH07DNBYUP_rGApP8W7jQFzPFz0PFyjrNyXOXxMkG1w9kdBOmNpZKK_fG7vCRPMEuYMUFTVIOV_tJ0yOlAg"
+      }
+    },
+    "fingerprint": "67808b5e5268ff7dea5a4bfb5fb5ef000fe8d70f7c2d876ff61bbef8c365c738",
+    "box_private_seed": "XasIfmJKikt54X-Lg4AO5m87sSkmGLb9HC-LJ_-I4Os"
+  },
+  "package": {
+    "stored_text": "{\"cipher\":\"AES-256-GCM\",\"ciphertext\":\"PCCleK2Ar3qve7X50I4aDPn45kaVFTsZSAaO4GlGdoMjPIyIxrV+/VaeXb7x6VxdmjAT5i72YH5N8kR9fcM2SzOYBczxrN6uIw44rFKVjXuheNUAGOE=\",\"id\":\"11111111-2222-4333-8444-555555555555\",\"iv\":\"AAECAwQFBgcICQoL\",\"schema\":\"ragbaz.arendepaket-krypterat/v1\"}",
+    "paket": {
+      "delar": [
+        {
+          "sha256": "fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374",
+          "size": 267
+        }
+      ],
+      "id": "11111111-2222-4333-8444-555555555555",
+      "schema": "ragbaz.arendepaket-krypterat/v1",
+      "sha256": "fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374",
+      "size": 267
+    },
+    "plaintext": "{\"schema\":\"ragbaz.arendepaket/v1\",\"title\":\"Syntetiskt ärende åäö\"}",
+    "case_key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+  },
+  "cases": [
+    {
+      "now": 1798000000,
+      "recipient": {
+        "format": "ed25519",
+        "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+      },
+      "name": "valid share",
+      "gift": {
+        "id": "99999999-8888-4777-8666-555555555555",
+        "subject": "Delat ärende",
+        "sender_public_key": {
+          "format": "ed25519",
+          "value": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+        },
+        "recipient_public_keys": [
+          {
+            "format": "ed25519",
+            "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+          }
+        ],
+        "artifact": {
+          "text": "{\"behorighet\":\"foresla\",\"innehall\":\"arendepaket\",\"nyckel\":{\"epk\":\"17XoHTNuV4sTuNcG6C0GHjA4yWvOZs3PUNVmuW3buhA=\",\"iv\":\"DA0ODxAREhMUFRYX\",\"recipient\":\"3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\",\"type\":\"x25519\",\"wrapped\":\"TQFCrxY5GH4AVjNND9yoxoPu9T4JrsiPdgFxlmnogWNvhiNVyG4EUXRwOPiKEBhD\"},\"paket\":{\"delar\":[{\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":267}],\"id\":\"11111111-2222-4333-8444-555555555555\",\"schema\":\"ragbaz.arendepaket-krypterat/v1\",\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":267},\"schema\":\"ragbaz.arendedelning/v1\",\"svar_pa\":null}"
+        },
+        "delivery_policy": {
+          "allowed_transports": [
+            "rbq",
+            "app"
+          ],
+          "email_content": "notification_only"
+        },
+        "issued_at": "2026-12-23T04:25:40Z",
+        "expires_at": "2026-12-24T04:26:40Z",
+        "signature": {
+          "format": "ed25519-jcs-v1",
+          "value": "gmH1dwqIqGHiQ7YQ416E6CwZRJOTup50sriqLSUftgOgpRrPfVHih8TeS9_WADffOZQhUkQn5YdBS4AKpa-hDQ"
+        }
+      },
+      "expect": "ok"
+    },
+    {
+      "now": 1798000000,
+      "recipient": {
+        "format": "ed25519",
+        "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+      },
+      "name": "valid comment answering a share",
+      "gift": {
+        "id": "99999999-8888-4777-8666-555555555555",
+        "subject": "Delat ärende",
+        "sender_public_key": {
+          "format": "ed25519",
+          "value": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+        },
+        "recipient_public_keys": [
+          {
+            "format": "ed25519",
+            "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+          }
+        ],
+        "artifact": {
+          "text": "{\"behorighet\":\"lasa\",\"innehall\":\"kommentar\",\"nyckel\":{\"epk\":\"17XoHTNuV4sTuNcG6C0GHjA4yWvOZs3PUNVmuW3buhA=\",\"iv\":\"DA0ODxAREhMUFRYX\",\"recipient\":\"3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\",\"type\":\"x25519\",\"wrapped\":\"TQFCrxY5GH4AVjNND9yoxoPu9T4JrsiPdgFxlmnogWNvhiNVyG4EUXRwOPiKEBhD\"},\"paket\":{\"delar\":[{\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":267}],\"id\":\"11111111-2222-4333-8444-555555555555\",\"schema\":\"ragbaz.arendepaket-krypterat/v1\",\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":267},\"schema\":\"ragbaz.arendedelning/v1\",\"svar_pa\":\"11111111-2222-4333-8444-555555555555\"}"
+        },
+        "delivery_policy": {
+          "allowed_transports": [
+            "rbq",
+            "app"
+          ],
+          "email_content": "notification_only"
+        },
+        "issued_at": "2026-12-23T04:25:40Z",
+        "expires_at": "2026-12-24T04:26:40Z",
+        "signature": {
+          "format": "ed25519-jcs-v1",
+          "value": "UXzP03cILkncEk9-VlAw8_bUXmzqRtV-xvtpfqRs1V9Jhxj3dkMU66X9b8e8Tb2_XVA83x4D5iZH488E_GiSAQ"
+        }
+      },
+      "expect": "ok"
+    },
+    {
+      "now": 1798086400,
+      "recipient": {
+        "format": "ed25519",
+        "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+      },
+      "name": "expired",
+      "gift": {
+        "id": "99999999-8888-4777-8666-555555555555",
+        "subject": "Delat ärende",
+        "sender_public_key": {
+          "format": "ed25519",
+          "value": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+        },
+        "recipient_public_keys": [
+          {
+            "format": "ed25519",
+            "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+          }
+        ],
+        "artifact": {
+          "text": "{\"behorighet\":\"foresla\",\"innehall\":\"arendepaket\",\"nyckel\":{\"epk\":\"17XoHTNuV4sTuNcG6C0GHjA4yWvOZs3PUNVmuW3buhA=\",\"iv\":\"DA0ODxAREhMUFRYX\",\"recipient\":\"3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\",\"type\":\"x25519\",\"wrapped\":\"TQFCrxY5GH4AVjNND9yoxoPu9T4JrsiPdgFxlmnogWNvhiNVyG4EUXRwOPiKEBhD\"},\"paket\":{\"delar\":[{\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":267}],\"id\":\"11111111-2222-4333-8444-555555555555\",\"schema\":\"ragbaz.arendepaket-krypterat/v1\",\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":267},\"schema\":\"ragbaz.arendedelning/v1\",\"svar_pa\":null}"
+        },
+        "delivery_policy": {
+          "allowed_transports": [
+            "rbq",
+            "app"
+          ],
+          "email_content": "notification_only"
+        },
+        "issued_at": "2026-12-23T04:25:40Z",
+        "expires_at": "2026-12-24T04:26:40Z",
+        "signature": {
+          "format": "ed25519-jcs-v1",
+          "value": "gmH1dwqIqGHiQ7YQ416E6CwZRJOTup50sriqLSUftgOgpRrPfVHih8TeS9_WADffOZQhUkQn5YdBS4AKpa-hDQ"
+        }
+      },
+      "expect": "expired"
+    },
+    {
+      "now": 1798000000,
+      "recipient": {
+        "format": "ed25519",
+        "value": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+      },
+      "name": "another recipient",
+      "gift": {
+        "id": "99999999-8888-4777-8666-555555555555",
+        "subject": "Delat ärende",
+        "sender_public_key": {
+          "format": "ed25519",
+          "value": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+        },
+        "recipient_public_keys": [
+          {
+            "format": "ed25519",
+            "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+          }
+        ],
+        "artifact": {
+          "text": "{\"behorighet\":\"foresla\",\"innehall\":\"arendepaket\",\"nyckel\":{\"epk\":\"17XoHTNuV4sTuNcG6C0GHjA4yWvOZs3PUNVmuW3buhA=\",\"iv\":\"DA0ODxAREhMUFRYX\",\"recipient\":\"3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\",\"type\":\"x25519\",\"wrapped\":\"TQFCrxY5GH4AVjNND9yoxoPu9T4JrsiPdgFxlmnogWNvhiNVyG4EUXRwOPiKEBhD\"},\"paket\":{\"delar\":[{\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":267}],\"id\":\"11111111-2222-4333-8444-555555555555\",\"schema\":\"ragbaz.arendepaket-krypterat/v1\",\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":267},\"schema\":\"ragbaz.arendedelning/v1\",\"svar_pa\":null}"
+        },
+        "delivery_policy": {
+          "allowed_transports": [
+            "rbq",
+            "app"
+          ],
+          "email_content": "notification_only"
+        },
+        "issued_at": "2026-12-23T04:25:40Z",
+        "expires_at": "2026-12-24T04:26:40Z",
+        "signature": {
+          "format": "ed25519-jcs-v1",
+          "value": "gmH1dwqIqGHiQ7YQ416E6CwZRJOTup50sriqLSUftgOgpRrPfVHih8TeS9_WADffOZQhUkQn5YdBS4AKpa-hDQ"
+        }
+      },
+      "expect": "not_a_recipient"
+    },
+    {
+      "now": 1798000000,
+      "recipient": {
+        "format": "ed25519",
+        "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+      },
+      "name": "permission raised after signing",
+      "gift": {
+        "id": "99999999-8888-4777-8666-555555555555",
+        "subject": "Delat ärende",
+        "sender_public_key": {
+          "format": "ed25519",
+          "value": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+        },
+        "recipient_public_keys": [
+          {
+            "format": "ed25519",
+            "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+          }
+        ],
+        "artifact": {
+          "text": "{\"behorighet\":\"lasa\",\"innehall\":\"arendepaket\",\"nyckel\":{\"epk\":\"17XoHTNuV4sTuNcG6C0GHjA4yWvOZs3PUNVmuW3buhA=\",\"iv\":\"DA0ODxAREhMUFRYX\",\"recipient\":\"3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\",\"type\":\"x25519\",\"wrapped\":\"TQFCrxY5GH4AVjNND9yoxoPu9T4JrsiPdgFxlmnogWNvhiNVyG4EUXRwOPiKEBhD\"},\"paket\":{\"delar\":[{\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":267}],\"id\":\"11111111-2222-4333-8444-555555555555\",\"schema\":\"ragbaz.arendepaket-krypterat/v1\",\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":267},\"schema\":\"ragbaz.arendedelning/v1\",\"svar_pa\":null}"
+        },
+        "delivery_policy": {
+          "allowed_transports": [
+            "rbq",
+            "app"
+          ],
+          "email_content": "notification_only"
+        },
+        "issued_at": "2026-12-23T04:25:40Z",
+        "expires_at": "2026-12-24T04:26:40Z",
+        "signature": {
+          "format": "ed25519-jcs-v1",
+          "value": "gmH1dwqIqGHiQ7YQ416E6CwZRJOTup50sriqLSUftgOgpRrPfVHih8TeS9_WADffOZQhUkQn5YdBS4AKpa-hDQ"
+        }
+      },
+      "expect": "bad_signature"
+    },
+    {
+      "now": 1798000000,
+      "recipient": {
+        "format": "ed25519",
+        "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+      },
+      "name": "unknown permission",
+      "gift": {
+        "id": "99999999-8888-4777-8666-555555555555",
+        "subject": "Delat ärende",
+        "sender_public_key": {
+          "format": "ed25519",
+          "value": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+        },
+        "recipient_public_keys": [
+          {
+            "format": "ed25519",
+            "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+          }
+        ],
+        "artifact": {
+          "text": "{\"behorighet\":\"andra\",\"innehall\":\"arendepaket\",\"nyckel\":{\"epk\":\"17XoHTNuV4sTuNcG6C0GHjA4yWvOZs3PUNVmuW3buhA=\",\"iv\":\"DA0ODxAREhMUFRYX\",\"recipient\":\"3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\",\"type\":\"x25519\",\"wrapped\":\"TQFCrxY5GH4AVjNND9yoxoPu9T4JrsiPdgFxlmnogWNvhiNVyG4EUXRwOPiKEBhD\"},\"paket\":{\"delar\":[{\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":267}],\"id\":\"11111111-2222-4333-8444-555555555555\",\"schema\":\"ragbaz.arendepaket-krypterat/v1\",\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":267},\"schema\":\"ragbaz.arendedelning/v1\",\"svar_pa\":null}"
+        },
+        "delivery_policy": {
+          "allowed_transports": [
+            "rbq",
+            "app"
+          ],
+          "email_content": "notification_only"
+        },
+        "issued_at": "2026-12-23T04:25:40Z",
+        "expires_at": "2026-12-24T04:26:40Z",
+        "signature": {
+          "format": "ed25519-jcs-v1",
+          "value": "PIiAgJYJhur8rqtlcEGO4K5OkXOnRNDaTDfstxsvD74Ye2L0PwCjmw8Bex9M5B00UGFfeEO1Xti4ewjfPsBVBA"
+        }
+      },
+      "expect": "malformed_share"
+    },
+    {
+      "now": 1798000000,
+      "recipient": {
+        "format": "ed25519",
+        "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+      },
+      "name": "unknown member",
+      "gift": {
+        "id": "99999999-8888-4777-8666-555555555555",
+        "subject": "Delat ärende",
+        "sender_public_key": {
+          "format": "ed25519",
+          "value": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+        },
+        "recipient_public_keys": [
+          {
+            "format": "ed25519",
+            "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+          }
+        ],
+        "artifact": {
+          "text": "{\"behorighet\":\"foresla\",\"extra\":true,\"innehall\":\"arendepaket\",\"nyckel\":{\"epk\":\"17XoHTNuV4sTuNcG6C0GHjA4yWvOZs3PUNVmuW3buhA=\",\"iv\":\"DA0ODxAREhMUFRYX\",\"recipient\":\"3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\",\"type\":\"x25519\",\"wrapped\":\"TQFCrxY5GH4AVjNND9yoxoPu9T4JrsiPdgFxlmnogWNvhiNVyG4EUXRwOPiKEBhD\"},\"paket\":{\"delar\":[{\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":267}],\"id\":\"11111111-2222-4333-8444-555555555555\",\"schema\":\"ragbaz.arendepaket-krypterat/v1\",\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":267},\"schema\":\"ragbaz.arendedelning/v1\",\"svar_pa\":null}"
+        },
+        "delivery_policy": {
+          "allowed_transports": [
+            "rbq",
+            "app"
+          ],
+          "email_content": "notification_only"
+        },
+        "issued_at": "2026-12-23T04:25:40Z",
+        "expires_at": "2026-12-24T04:26:40Z",
+        "signature": {
+          "format": "ed25519-jcs-v1",
+          "value": "pvZx_m9u5bzKZwbP6wdEzKeIirLqwteHoHR8434TGlG0xcFsgNNiK0D-InlSmgxo4xAeb5cr982K5-WQ3ZIqDg"
+        }
+      },
+      "expect": "malformed_share"
+    },
+    {
+      "now": 1798000000,
+      "recipient": {
+        "format": "ed25519",
+        "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+      },
+      "name": "comment that answers nothing",
+      "gift": {
+        "id": "99999999-8888-4777-8666-555555555555",
+        "subject": "Delat ärende",
+        "sender_public_key": {
+          "format": "ed25519",
+          "value": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+        },
+        "recipient_public_keys": [
+          {
+            "format": "ed25519",
+            "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+          }
+        ],
+        "artifact": {
+          "text": "{\"behorighet\":\"lasa\",\"innehall\":\"kommentar\",\"nyckel\":{\"epk\":\"17XoHTNuV4sTuNcG6C0GHjA4yWvOZs3PUNVmuW3buhA=\",\"iv\":\"DA0ODxAREhMUFRYX\",\"recipient\":\"3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\",\"type\":\"x25519\",\"wrapped\":\"TQFCrxY5GH4AVjNND9yoxoPu9T4JrsiPdgFxlmnogWNvhiNVyG4EUXRwOPiKEBhD\"},\"paket\":{\"delar\":[{\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":267}],\"id\":\"11111111-2222-4333-8444-555555555555\",\"schema\":\"ragbaz.arendepaket-krypterat/v1\",\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":267},\"schema\":\"ragbaz.arendedelning/v1\",\"svar_pa\":null}"
+        },
+        "delivery_policy": {
+          "allowed_transports": [
+            "rbq",
+            "app"
+          ],
+          "email_content": "notification_only"
+        },
+        "issued_at": "2026-12-23T04:25:40Z",
+        "expires_at": "2026-12-24T04:26:40Z",
+        "signature": {
+          "format": "ed25519-jcs-v1",
+          "value": "zDOKqKpbM1aR-LtYk8xYhIOpTzdWoY3klVTa22EAkpWqSc6nxF8IcP7DTIbNixFfd5oJZ542dbUNkuDbPsU7Ag"
+        }
+      },
+      "expect": "malformed_share"
+    },
+    {
+      "now": 1798000000,
+      "recipient": {
+        "format": "ed25519",
+        "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+      },
+      "name": "answer that grants a permission",
+      "gift": {
+        "id": "99999999-8888-4777-8666-555555555555",
+        "subject": "Delat ärende",
+        "sender_public_key": {
+          "format": "ed25519",
+          "value": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+        },
+        "recipient_public_keys": [
+          {
+            "format": "ed25519",
+            "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+          }
+        ],
+        "artifact": {
+          "text": "{\"behorighet\":\"foresla\",\"innehall\":\"arendepaket\",\"nyckel\":{\"epk\":\"17XoHTNuV4sTuNcG6C0GHjA4yWvOZs3PUNVmuW3buhA=\",\"iv\":\"DA0ODxAREhMUFRYX\",\"recipient\":\"3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\",\"type\":\"x25519\",\"wrapped\":\"TQFCrxY5GH4AVjNND9yoxoPu9T4JrsiPdgFxlmnogWNvhiNVyG4EUXRwOPiKEBhD\"},\"paket\":{\"delar\":[{\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":267}],\"id\":\"11111111-2222-4333-8444-555555555555\",\"schema\":\"ragbaz.arendepaket-krypterat/v1\",\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":267},\"schema\":\"ragbaz.arendedelning/v1\",\"svar_pa\":\"11111111-2222-4333-8444-555555555555\"}"
+        },
+        "delivery_policy": {
+          "allowed_transports": [
+            "rbq",
+            "app"
+          ],
+          "email_content": "notification_only"
+        },
+        "issued_at": "2026-12-23T04:25:40Z",
+        "expires_at": "2026-12-24T04:26:40Z",
+        "signature": {
+          "format": "ed25519-jcs-v1",
+          "value": "cBlrDuaewHUpTcfZaFeiyQ6dvjHvC7cr8tavbVA8jrKXpCYdevMInl1TUtriF_BKsOGboe9Ti7zEfoOUZJl6Bw"
+        }
+      },
+      "expect": "malformed_share"
+    },
+    {
+      "now": 1798000000,
+      "recipient": {
+        "format": "ed25519",
+        "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+      },
+      "name": "passphrase entry in a share",
+      "gift": {
+        "id": "99999999-8888-4777-8666-555555555555",
+        "subject": "Delat ärende",
+        "sender_public_key": {
+          "format": "ed25519",
+          "value": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+        },
+        "recipient_public_keys": [
+          {
+            "format": "ed25519",
+            "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+          }
+        ],
+        "artifact": {
+          "text": "{\"behorighet\":\"foresla\",\"innehall\":\"arendepaket\",\"nyckel\":{\"epk\":\"17XoHTNuV4sTuNcG6C0GHjA4yWvOZs3PUNVmuW3buhA=\",\"iv\":\"DA0ODxAREhMUFRYX\",\"recipient\":\"3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\",\"type\":\"passphrase\",\"wrapped\":\"TQFCrxY5GH4AVjNND9yoxoPu9T4JrsiPdgFxlmnogWNvhiNVyG4EUXRwOPiKEBhD\"},\"paket\":{\"delar\":[{\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":267}],\"id\":\"11111111-2222-4333-8444-555555555555\",\"schema\":\"ragbaz.arendepaket-krypterat/v1\",\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":267},\"schema\":\"ragbaz.arendedelning/v1\",\"svar_pa\":null}"
+        },
+        "delivery_policy": {
+          "allowed_transports": [
+            "rbq",
+            "app"
+          ],
+          "email_content": "notification_only"
+        },
+        "issued_at": "2026-12-23T04:25:40Z",
+        "expires_at": "2026-12-24T04:26:40Z",
+        "signature": {
+          "format": "ed25519-jcs-v1",
+          "value": "mPyYpKo2hJwjqyvQ-fmPeL_6Gu-q0XUMiTXVCRhbQ85T2OdGpg6HHOXeX-eMkdty-J8Im3AZv3lJqeyMMCoZAg"
+        }
+      },
+      "expect": "malformed_share"
+    },
+    {
+      "now": 1798000000,
+      "recipient": {
+        "format": "ed25519",
+        "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+      },
+      "name": "parts do not add up",
+      "gift": {
+        "id": "99999999-8888-4777-8666-555555555555",
+        "subject": "Delat ärende",
+        "sender_public_key": {
+          "format": "ed25519",
+          "value": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+        },
+        "recipient_public_keys": [
+          {
+            "format": "ed25519",
+            "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+          }
+        ],
+        "artifact": {
+          "text": "{\"behorighet\":\"foresla\",\"innehall\":\"arendepaket\",\"nyckel\":{\"epk\":\"17XoHTNuV4sTuNcG6C0GHjA4yWvOZs3PUNVmuW3buhA=\",\"iv\":\"DA0ODxAREhMUFRYX\",\"recipient\":\"3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\",\"type\":\"x25519\",\"wrapped\":\"TQFCrxY5GH4AVjNND9yoxoPu9T4JrsiPdgFxlmnogWNvhiNVyG4EUXRwOPiKEBhD\"},\"paket\":{\"delar\":[{\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":267}],\"id\":\"11111111-2222-4333-8444-555555555555\",\"schema\":\"ragbaz.arendepaket-krypterat/v1\",\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":268},\"schema\":\"ragbaz.arendedelning/v1\",\"svar_pa\":null}"
+        },
+        "delivery_policy": {
+          "allowed_transports": [
+            "rbq",
+            "app"
+          ],
+          "email_content": "notification_only"
+        },
+        "issued_at": "2026-12-23T04:25:40Z",
+        "expires_at": "2026-12-24T04:26:40Z",
+        "signature": {
+          "format": "ed25519-jcs-v1",
+          "value": "vHihHDnj-Sc5WF4fhTJ3Ng-x2BGH7mQ_HLHsWI5F9Ngyf9z-QVoFLRinUa9Aos-D2rRZG-tqDhH2vp5ujkMcDQ"
+        }
+      },
+      "expect": "malformed_share"
+    },
+    {
+      "now": 1798000000,
+      "recipient": {
+        "format": "ed25519",
+        "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+      },
+      "name": "short part before the last",
+      "gift": {
+        "id": "99999999-8888-4777-8666-555555555555",
+        "subject": "Delat ärende",
+        "sender_public_key": {
+          "format": "ed25519",
+          "value": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+        },
+        "recipient_public_keys": [
+          {
+            "format": "ed25519",
+            "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+          }
+        ],
+        "artifact": {
+          "text": "{\"behorighet\":\"foresla\",\"innehall\":\"arendepaket\",\"nyckel\":{\"epk\":\"17XoHTNuV4sTuNcG6C0GHjA4yWvOZs3PUNVmuW3buhA=\",\"iv\":\"DA0ODxAREhMUFRYX\",\"recipient\":\"3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\",\"type\":\"x25519\",\"wrapped\":\"TQFCrxY5GH4AVjNND9yoxoPu9T4JrsiPdgFxlmnogWNvhiNVyG4EUXRwOPiKEBhD\"},\"paket\":{\"delar\":[{\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":267},{\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":267}],\"id\":\"11111111-2222-4333-8444-555555555555\",\"schema\":\"ragbaz.arendepaket-krypterat/v1\",\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":534},\"schema\":\"ragbaz.arendedelning/v1\",\"svar_pa\":null}"
+        },
+        "delivery_policy": {
+          "allowed_transports": [
+            "rbq",
+            "app"
+          ],
+          "email_content": "notification_only"
+        },
+        "issued_at": "2026-12-23T04:25:40Z",
+        "expires_at": "2026-12-24T04:26:40Z",
+        "signature": {
+          "format": "ed25519-jcs-v1",
+          "value": "VltfVeFRHiImovh2hsbAlwHtpi3uCiSKgIfQHuAqDAp3R9a9h5bhuE7Hn1bN4b0tWBc131lmDAJgovaDIaa-Dw"
+        }
+      },
+      "expect": "malformed_share"
+    },
+    {
+      "now": 1798000000,
+      "recipient": {
+        "format": "ed25519",
+        "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+      },
+      "name": "non-canonical text",
+      "gift": {
+        "id": "99999999-8888-4777-8666-555555555555",
+        "subject": "Delat ärende",
+        "sender_public_key": {
+          "format": "ed25519",
+          "value": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+        },
+        "recipient_public_keys": [
+          {
+            "format": "ed25519",
+            "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+          }
+        ],
+        "artifact": {
+          "text": "{\n \"behorighet\": \"foresla\",\n \"innehall\": \"arendepaket\",\n \"nyckel\": {\n  \"epk\": \"17XoHTNuV4sTuNcG6C0GHjA4yWvOZs3PUNVmuW3buhA=\",\n  \"iv\": \"DA0ODxAREhMUFRYX\",\n  \"recipient\": \"3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\",\n  \"type\": \"x25519\",\n  \"wrapped\": \"TQFCrxY5GH4AVjNND9yoxoPu9T4JrsiPdgFxlmnogWNvhiNVyG4EUXRwOPiKEBhD\"\n },\n \"paket\": {\n  \"delar\": [\n   {\n    \"sha256\": \"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\n    \"size\": 267\n   }\n  ],\n  \"id\": \"11111111-2222-4333-8444-555555555555\",\n  \"schema\": \"ragbaz.arendepaket-krypterat/v1\",\n  \"sha256\": \"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\n  \"size\": 267\n },\n \"schema\": \"ragbaz.arendedelning/v1\",\n \"svar_pa\": null\n}"
+        },
+        "delivery_policy": {
+          "allowed_transports": [
+            "rbq",
+            "app"
+          ],
+          "email_content": "notification_only"
+        },
+        "issued_at": "2026-12-23T04:25:40Z",
+        "expires_at": "2026-12-24T04:26:40Z",
+        "signature": {
+          "format": "ed25519-jcs-v1",
+          "value": "ayfve9ig-QaB56I5MuvXz9eM7VxtzjKyoq5anRfWtjKD7hJOgu-2eJxQaITq504O1kJZFjrzrDBEUTJxaPhcDg"
+        }
+      },
+      "expect": "malformed_share"
+    },
+    {
+      "now": 1798000000,
+      "recipient": {
+        "format": "ed25519",
+        "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+      },
+      "name": "duplicate member",
+      "gift": {
+        "id": "99999999-8888-4777-8666-555555555555",
+        "subject": "Delat ärende",
+        "sender_public_key": {
+          "format": "ed25519",
+          "value": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+        },
+        "recipient_public_keys": [
+          {
+            "format": "ed25519",
+            "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+          }
+        ],
+        "artifact": {
+          "text": "{\"behorighet\":\"lasa\",\"behorighet\":\"foresla\",\"innehall\":\"arendepaket\",\"nyckel\":{\"epk\":\"17XoHTNuV4sTuNcG6C0GHjA4yWvOZs3PUNVmuW3buhA=\",\"iv\":\"DA0ODxAREhMUFRYX\",\"recipient\":\"3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\",\"type\":\"x25519\",\"wrapped\":\"TQFCrxY5GH4AVjNND9yoxoPu9T4JrsiPdgFxlmnogWNvhiNVyG4EUXRwOPiKEBhD\"},\"paket\":{\"delar\":[{\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":267}],\"id\":\"11111111-2222-4333-8444-555555555555\",\"schema\":\"ragbaz.arendepaket-krypterat/v1\",\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":267},\"schema\":\"ragbaz.arendedelning/v1\",\"svar_pa\":null}"
+        },
+        "delivery_policy": {
+          "allowed_transports": [
+            "rbq",
+            "app"
+          ],
+          "email_content": "notification_only"
+        },
+        "issued_at": "2026-12-23T04:25:40Z",
+        "expires_at": "2026-12-24T04:26:40Z",
+        "signature": {
+          "format": "ed25519-jcs-v1",
+          "value": "vak29h0ZtPVN2KB2kXTUu6I40Ju3O_Y4f0A8i07pTYhs1rKytXltuYQ7IRAnHBudtkV3I8qipljqSozfxvUZDA"
+        }
+      },
+      "expect": "malformed_share"
+    },
+    {
+      "now": 1798000000,
+      "recipient": {
+        "format": "ed25519",
+        "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+      },
+      "name": "non-canonical base64 in the wrapped key",
+      "gift": {
+        "id": "99999999-8888-4777-8666-555555555555",
+        "subject": "Delat ärende",
+        "sender_public_key": {
+          "format": "ed25519",
+          "value": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+        },
+        "recipient_public_keys": [
+          {
+            "format": "ed25519",
+            "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+          }
+        ],
+        "artifact": {
+          "text": "{\"behorighet\":\"foresla\",\"innehall\":\"arendepaket\",\"nyckel\":{\"epk\":\"17XoHTNuV4sTuNcG6C0GHjA4yWvOZs3PUNVmuW3buhB=\",\"iv\":\"DA0ODxAREhMUFRYX\",\"recipient\":\"3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\",\"type\":\"x25519\",\"wrapped\":\"TQFCrxY5GH4AVjNND9yoxoPu9T4JrsiPdgFxlmnogWNvhiNVyG4EUXRwOPiKEBhD\"},\"paket\":{\"delar\":[{\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":267}],\"id\":\"11111111-2222-4333-8444-555555555555\",\"schema\":\"ragbaz.arendepaket-krypterat/v1\",\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":267},\"schema\":\"ragbaz.arendedelning/v1\",\"svar_pa\":null}"
+        },
+        "delivery_policy": {
+          "allowed_transports": [
+            "rbq",
+            "app"
+          ],
+          "email_content": "notification_only"
+        },
+        "issued_at": "2026-12-23T04:25:40Z",
+        "expires_at": "2026-12-24T04:26:40Z",
+        "signature": {
+          "format": "ed25519-jcs-v1",
+          "value": "ulcRihdhJ4BdAgQt3ePTkEd9eB5JNzsTMzVMur0OF9mDtiwd_fgPBknU__bHiEO3UWmJ2cEmahOKz6epPAQACw"
+        }
+      },
+      "expect": "malformed_share"
+    },
+    {
+      "now": 1798000000,
+      "recipient": {
+        "format": "ed25519",
+        "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+      },
+      "name": "subject that describes the case",
+      "gift": {
+        "id": "99999999-8888-4777-8666-555555555555",
+        "subject": "Personakt",
+        "sender_public_key": {
+          "format": "ed25519",
+          "value": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+        },
+        "recipient_public_keys": [
+          {
+            "format": "ed25519",
+            "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+          }
+        ],
+        "artifact": {
+          "text": "{\"behorighet\":\"foresla\",\"innehall\":\"arendepaket\",\"nyckel\":{\"epk\":\"17XoHTNuV4sTuNcG6C0GHjA4yWvOZs3PUNVmuW3buhA=\",\"iv\":\"DA0ODxAREhMUFRYX\",\"recipient\":\"3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\",\"type\":\"x25519\",\"wrapped\":\"TQFCrxY5GH4AVjNND9yoxoPu9T4JrsiPdgFxlmnogWNvhiNVyG4EUXRwOPiKEBhD\"},\"paket\":{\"delar\":[{\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":267}],\"id\":\"11111111-2222-4333-8444-555555555555\",\"schema\":\"ragbaz.arendepaket-krypterat/v1\",\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":267},\"schema\":\"ragbaz.arendedelning/v1\",\"svar_pa\":null}"
+        },
+        "delivery_policy": {
+          "allowed_transports": [
+            "rbq",
+            "app"
+          ],
+          "email_content": "notification_only"
+        },
+        "issued_at": "2026-12-23T04:25:40Z",
+        "expires_at": "2026-12-24T04:26:40Z",
+        "signature": {
+          "format": "ed25519-jcs-v1",
+          "value": "QPt95qCBNExMfszhDXbHmXWxdYKrFTejRcDvi68vL_-Nr_3VWMM6vzadBB6_9O_toTyjBApcTvl9o9cT5aXMAw"
+        }
+      },
+      "expect": "malformed_share"
+    },
+    {
+      "now": 1798000000,
+      "recipient": {
+        "format": "ed25519",
+        "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+      },
+      "name": "two recipients",
+      "gift": {
+        "id": "99999999-8888-4777-8666-555555555555",
+        "subject": "Delat ärende",
+        "sender_public_key": {
+          "format": "ed25519",
+          "value": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+        },
+        "recipient_public_keys": [
+          {
+            "format": "ed25519",
+            "value": "PUAXw-hDiVqStwqnTRt-vJyYLM8uxJaMwM1V8Sr0Zgw"
+          },
+          {
+            "format": "ed25519",
+            "value": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+          }
+        ],
+        "artifact": {
+          "text": "{\"behorighet\":\"foresla\",\"innehall\":\"arendepaket\",\"nyckel\":{\"epk\":\"17XoHTNuV4sTuNcG6C0GHjA4yWvOZs3PUNVmuW3buhA=\",\"iv\":\"DA0ODxAREhMUFRYX\",\"recipient\":\"3p7bfXt9wbTTW2HC7OQ1Nz+DQ8hbeGdNrfx+FG+IK08=\",\"type\":\"x25519\",\"wrapped\":\"TQFCrxY5GH4AVjNND9yoxoPu9T4JrsiPdgFxlmnogWNvhiNVyG4EUXRwOPiKEBhD\"},\"paket\":{\"delar\":[{\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":267}],\"id\":\"11111111-2222-4333-8444-555555555555\",\"schema\":\"ragbaz.arendepaket-krypterat/v1\",\"sha256\":\"fa3dc605e2214c1614ebb98e0ca815afaa6a771f7d1d2cead770caf0641af374\",\"size\":267},\"schema\":\"ragbaz.arendedelning/v1\",\"svar_pa\":null}"
+        },
+        "delivery_policy": {
+          "allowed_transports": [
+            "rbq",
+            "app"
+          ],
+          "email_content": "notification_only"
+        },
+        "issued_at": "2026-12-23T04:25:40Z",
+        "expires_at": "2026-12-24T04:26:40Z",
+        "signature": {
+          "format": "ed25519-jcs-v1",
+          "value": "yBznNZ4FZ2ZI5ZRTNHzrXP5KW1MQMpD_PDhwowQf81pR6kOzET605Zj5sS-Up5streWURtNXqIe7QQpr4ozjCQ"
+        }
+      },
+      "expect": "malformed_share"
+    }
+  ]
+}
