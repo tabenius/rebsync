@@ -267,6 +267,15 @@ key signed exactly this envelope for the listed recipients within its validity
 window: it is not the sender's identity or authority, and not acceptance. rbq
 holds no gift signing key, and there is no gift layer or delivery yet.
 
+`rbq gift verify-case SHARE [--package FILE] [--recipient-key KEY]` checks a
+*case share*: a gift that gives one named recipient access to one encrypted
+case (ragbaz-common `docs/CASE-SHARE.md`). It also checks that the encrypted
+package is byte for byte what was signed, and adds the reasons
+`malformed_share` and `package_mismatch`. rbq cannot open the case, and it
+cannot tell whether Dash has since revoked the share. Dash keeps the ciphertext
+as ordinary objects under `cases/v1/` in the owner's private repository, so
+`rbq repository read` can copy it.
+
 ### Private Dash repository access
 
 The separate `rbq repository` command accesses an opt-in, account-private

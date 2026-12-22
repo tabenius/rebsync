@@ -117,6 +117,18 @@ enum GiftAction {
         #[arg(long)]
         recipient_key: Option<String>,
     },
+    /// Verify a shared case: signature, recipient, expiry and stored ciphertext.
+    /// Read-only; it cannot open the case or tell whether the share was revoked.
+    VerifyCase {
+        /// Share JSON file downloaded from Dash; `-` reads standard input.
+        path: PathBuf,
+        /// The encrypted package file the share is about.
+        #[arg(long)]
+        package: Option<PathBuf>,
+        /// Your ed25519 public key (base64url); the share must name it.
+        #[arg(long)]
+        recipient_key: Option<String>,
+    },
 }
 #[derive(Subcommand)]
 enum CompletionAction {
@@ -2703,12 +2715,9 @@ fn status_action(
 
 /// Verify a gift envelope. Always prints JSON; exit 0 when valid, 2 when
 /// refused. A valid signature is not identity, authority or acceptance.
-fn gift_action(action: &GiftAction) -> Result<i32> {
+/// Read one bounded JSON document from a file, or `-` for standard input.
+fn read_gift(path: &std::path::Path) -> Result<serde_json::Value> {
     use std::io::Read;
-    let GiftAction::Verify {
-        path,
-        recipient_key,
-    } = action;
     let limit = rbq_native::gift::MAX_CANONICAL_BYTES as u64 * 2;
     let reader: Box<dyn Read> = if path.as_os_str() == "-" {
         Box::new(io::stdin())
@@ -2717,10 +2726,78 @@ fn gift_action(action: &GiftAction) -> Result<i32> {
     };
     let bytes = rbq_native::wire::read_bounded(reader, limit)?
         .ok_or_else(|| anyhow::anyhow!("gift file exceeds {limit} bytes"))?;
-    let envelope: serde_json::Value = serde_json::from_slice(&bytes)?;
-    let recipient = recipient_key
+    Ok(serde_json::from_slice(&bytes)?)
+}
+
+fn recipient_public_key(value: &Option<String>) -> Option<serde_json::Value> {
+    value
         .as_ref()
-        .map(|value| serde_json::json!({"format": rbq_native::gift::KEY_FORMAT, "value": value}));
+        .map(|value| serde_json::json!({"format": rbq_native::gift::KEY_FORMAT, "value": value}))
+}
+
+fn gift_action(action: &GiftAction) -> Result<i32> {
+    match action {
+        GiftAction::Verify {
+            path,
+            recipient_key,
+        } => verify_gift(path, recipient_key),
+        GiftAction::VerifyCase {
+            path,
+            package,
+            recipient_key,
+        } => verify_case(path, package.as_deref(), recipient_key),
+    }
+}
+
+fn verify_case(
+    path: &std::path::Path,
+    package: Option<&std::path::Path>,
+    recipient_key: &Option<String>,
+) -> Result<i32> {
+    use rbq_native::case_share;
+    let envelope = read_gift(path)?;
+    let recipient = recipient_public_key(recipient_key);
+    let now = rbq_native::chrono::Utc::now().timestamp();
+    let refused = |reason: &str| serde_json::json!({"schema": "rbq.case-share.verify.v1", "valid": false, "reason": reason});
+    let value = match case_share::verify(&envelope, now, recipient.as_ref()) {
+        Err(refusal) => refused(refusal.code()),
+        Ok(share) => {
+            let matches = package
+                .map(|path| -> Result<bool> {
+                    let file = std::fs::File::open(path)?;
+                    Ok(
+                        rbq_native::wire::read_bounded(file, case_share::MAX_PACKAGE_BYTES)?
+                            .is_some_and(|bytes| share.paket.matches(&bytes)),
+                    )
+                })
+                .transpose()?;
+            if matches == Some(false) {
+                refused("package_mismatch")
+            } else {
+                serde_json::json!({
+                    "schema": "rbq.case-share.verify.v1",
+                    "valid": true,
+                    "id": envelope["id"],
+                    "sender_public_key": envelope["sender_public_key"],
+                    "recipient_public_key": envelope["recipient_public_keys"][0],
+                    "expires_at": envelope["expires_at"],
+                    "permission": share.behorighet,
+                    "content": share.innehall,
+                    "answers": share.svar_pa,
+                    "package_sha256": share.paket.sha256,
+                    "package_checked": matches.is_some(),
+                    "note": "Signature and ciphertext only: not the sender's identity, and not whether the share was revoked.",
+                })
+            }
+        }
+    };
+    println!("{}", serde_json::to_string_pretty(&value)?);
+    Ok(if value["valid"] == true { 0 } else { 2 })
+}
+
+fn verify_gift(path: &std::path::Path, recipient_key: &Option<String>) -> Result<i32> {
+    let envelope = read_gift(path)?;
+    let recipient = recipient_public_key(recipient_key);
     let now = rbq_native::chrono::Utc::now().timestamp();
     let outcome = rbq_native::gift::verify(&envelope, now, recipient.as_ref());
     let value = match outcome {
