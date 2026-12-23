@@ -50,10 +50,7 @@ impl Kind {
             }
             Self::Edge => {
                 ensure!(
-                    id.len() == 64
-                        && id
-                            .bytes()
-                            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')),
+                    id.len() == 64 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')),
                     "invalid edge id"
                 );
                 ensure!(size <= MAX_EDGE, "oversized edge");
