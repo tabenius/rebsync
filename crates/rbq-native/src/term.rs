@@ -387,6 +387,8 @@ pub struct Server {
 
 const INDEX: &str = include_str!("../assets/term/index.html");
 const CLIENT: &str = include_str!("../assets/term/client.js");
+const LANGUAGES: &str = include_str!("../assets/term/languages.js");
+const TEXTS: &str = include_str!("../assets/term/texts.js");
 const XTERM_JS: &str = include_str!("../assets/term/xterm.js");
 const XTERM_CSS: &str = include_str!("../assets/term/xterm.css");
 const FIT_JS: &str = include_str!("../assets/term/addon-fit.js");
@@ -556,6 +558,8 @@ impl Server {
                 match path.split('?').next().unwrap_or("/") {
                     "/" | "/index.html" => ("200 OK", INDEX, "text/html; charset=utf-8"),
                     "/client.js" => ("200 OK", CLIENT, "text/javascript; charset=utf-8"),
+                    "/languages.js" => ("200 OK", LANGUAGES, "text/javascript; charset=utf-8"),
+                    "/texts.js" => ("200 OK", TEXTS, "text/javascript; charset=utf-8"),
                     "/xterm.js" => ("200 OK", XTERM_JS, "text/javascript; charset=utf-8"),
                     "/addon-fit.js" => ("200 OK", FIT_JS, "text/javascript; charset=utf-8"),
                     "/xterm.css" => ("200 OK", XTERM_CSS, "text/css; charset=utf-8"),

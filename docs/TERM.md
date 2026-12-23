@@ -44,6 +44,10 @@ tailscale ssh you@kali     # Tailscale SSH: login from the tailnet identity
 netbird ssh kali           # NetBird SSH (enable with `netbird up --allow-server-ssh`)
 ```
 
+The status line follows the language chosen on any page of the same origin
+(`?lang=`, the saved choice, then the browser) and has a picker. What the
+shell prints and why the server refuses a login are shown as they are.
+
 ## Running it on every host
 
 A user unit, so the shell runs as that user and nothing needs root:

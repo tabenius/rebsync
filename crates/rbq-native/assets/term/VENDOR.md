@@ -9,3 +9,8 @@ Served by `rbq term serve` from the binary itself; no CDN at runtime.
 
 Update by `npm pack` of the exact versions, checking the tarball digests,
 and copying `lib/xterm.js`, `css/xterm.css` and `lib/addon-fit.js` unchanged.
+
+`languages.js` (GPL-3.0-or-later) is the list of languages shared by all RAGBAZ
+interfaces, from tabenius/ragbaz-common `src/languages.js` at the commit in
+`apps/rebsync-app/dist/languages/PIN.json`. It is the same file as the app's;
+`apps/rebsync-app/languages.test.mjs` checks both. Never edit it by hand.

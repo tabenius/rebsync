@@ -77,6 +77,8 @@ jobs:
         run: scripts/with-secret-service.sh cargo test -p rbq-native --features secret-service --test secret_service --locked -- --ignored
       - name: Rebeqah app logic (no Tauri/GTK needed)
         run: cargo test --manifest-path apps/rebsync-app/logic-tests/Cargo.toml
+      - name: App and terminal page languages
+        run: node --test apps/rebsync-app/languages.test.mjs apps/rebsync-app/device-tasks.test.mjs
   unit-core-portable:
     runs-on: windows-latest
     steps:

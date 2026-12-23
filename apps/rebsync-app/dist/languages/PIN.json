@@ -1,0 +1,9 @@
+{
+  "schema": "ragbaz.languages-source/v1",
+  "repository": "tabenius/ragbaz-common",
+  "commit": "bd93a51d0e0775eabd42d78afbb21e6406cf62bf",
+  "files": {
+    "LICENSE": "f288702d2fa16d3cdf0035b15a9fcbc552cd88e7",
+    "languages.js": "0fda125c415d78d24cc807796065defa31c5ec45"
+  }
+}
