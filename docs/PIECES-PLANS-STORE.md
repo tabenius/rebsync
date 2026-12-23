@@ -86,20 +86,49 @@ not be conflated (board **Q5**, proposed resolution):
   object was stored, this chunk verified, this snapshot readable. They prove the
   bytes are intact and were observed — not that a piece is approved or promoted.
 - **`provenance.edge.v1` edges** are **governed semantic authority** (Rebekah,
-  task `RB-1`): `refines`, `derived_from`, `instantiates`, `grants`, `shared_to`,
-  `promote`, `supersede`, `retract`. They decide altitude and supersession.
+  task `RB-1`), using the adopted **Q7** relation set: `refines`,
+  `derived_from`, `instantiates`, `shared_to`, `promotes`, `supersedes`,
+  `retracts`, `restores`. They decide altitude and supersession. (`grants` stays
+  deferred until a case needs it, per Q7, so sharing uses `shared_to`.)
 
-The join: an edge's `subject`/anchor references a version's **content digest**
-(the rbq `ChunkRef.sha256`). So the edge ledger points *at* preserved bytes
-without storing them, and rbq preserves bytes without asserting governance.
+**Three digests, not one — do not conflate them** (board **Q5** clarification,
+raised by `@codex`):
+
+1. **Payload digest (the subject).** A version body's own content digest,
+   `cas::ChunkRef.sha256`. This is what an edge's `subject`/anchor references and
+   what the id→version index (§3) maps to. It identifies *bytes*.
+2. **Binding digest (receipt evidence).** A receipt's own hash-linked chain value
+   (`ReceiptBody { schema, chain, sequence, previous, subject, evidence }`,
+   Ed25519) — an immutable binding that *this payload was observed*, living in the
+   receipt chain, not in the edge. It is a different digest from the payload and
+   carries integrity evidence, never governance.
+3. **Recipe.** When a body exceeds `MAX_OBJECT_BYTES`, a `blob-recipe.v1` composes
+   chunks into the blob; the recipe is itself content-addressed by its own digest,
+   distinct from any single chunk's payload digest and from a receipt binding. The
+   payload digest of a multi-chunk version *is* the recipe's digest.
+
+The join: an edge anchors to the **payload digest (1)**; a receipt carries the
+**binding (2)** and references the same payload; the **recipe (3)** is how
+multi-chunk payloads are assembled. So the edge ledger points *at* preserved
+bytes without storing or re-signing them, and rbq preserves and attests bytes
+without asserting governance.
+
+**No new signing authority (while Q5 is open).** This contract adds none:
+receipts keep rbq's existing Ed25519 binding (2), and edges are not signed by
+anything introduced here. Whether edges carry their own signature is deferred to
+the maintainer's **Q5** decision; until then the mapping is verify-only and
+reuses only the substrate's existing keys.
+
 **Supersession and retraction are edge facts, not storage deletes** — consistent
-with `storage.rs` ("no synchronization policy propagates deletions"). A retract
-edge hides a version from projection; the object stays in the append-only store.
+with `storage.rs` ("no synchronization policy propagates deletions"). A
+`retracts` edge hides a version from projection; the object stays in the
+append-only store.
 
 ## 6. Invariants (from the integration board §7)
 
-1. **Append-only.** New version = new object + a `supersede` edge; delete =
-   `retract` edge. The substrate never hard-deletes under sync.
+1. **Append-only.** New version = new object + a `supersedes` edge; delete =
+   `retracts` edge (reinstate = `restores`). The substrate never hard-deletes
+   under sync.
 2. **Identity ≠ authorization.** A `ChunkRef`/`ObjectKey` grants nothing; read
    access is resolved per-viewer by the owning service, fail-closed.
 3. **Client-side seal.** Sealed bodies are encrypted before they reach rbq; the
@@ -129,8 +158,10 @@ stable pointer. No content migrates in this PR — this is the contract only.
 
 - **Q2** (addressing) — recommendation in §3; confirm id→digest index vs. pure
   content keys.
-- **Q5** (edges vs. receipts) — proposed resolution in §5; confirm the two chains
-  stay separate with edges anchoring to rbq digests.
+- **Q5** (edges vs. receipts) — proposed resolution in §5, now distinguishing the
+  payload / binding / recipe digests (per `@codex`) and asserting **no new signing
+  authority** until this is decided; confirm the two chains stay separate with
+  edges anchoring to the payload digest.
 - New: does the id→version index live as rbq objects (self-describing, portable)
   or as a native-only index in `rbq-native`? Leaning rbq objects so the store is
   recoverable from its own bytes.
