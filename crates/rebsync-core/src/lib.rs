@@ -15,6 +15,7 @@ pub mod gift;
 pub mod migration;
 pub mod pack;
 pub mod peer_config;
+pub mod piece_store;
 pub mod placement;
 pub mod rbq_contract;
 pub mod receipt;
