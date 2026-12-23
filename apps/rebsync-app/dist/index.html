@@ -93,6 +93,12 @@
     letter-spacing: .08em; animation: rise .7s .3s ease both; }
   @keyframes breathe { 50% { box-shadow: 0 0 0 14px rgba(232,163,61,.08); } }
   @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+  .tasks { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:12px 0 }
+  .tasks a { display:grid; place-items:center; min-height:46px; color:#99d9ff; border:1px solid var(--line); border-radius:12px; text-decoration:none; font-weight:600 }
+  .tasks a:focus-visible, section:focus-visible { outline:2px solid var(--amber-2); outline-offset:3px }
+  #attention { border-inline-start:3px solid var(--amber); padding:4px 12px; overflow-wrap:anywhere }
+  #attention a { color:#99d9ff }
+  section { scroll-margin-block:16px }
 </style>
 </head>
 <body>
@@ -109,7 +115,11 @@
     <div><h1><span>RAGBAZ</span> Rebeqah</h1><small id="version">rbq companion</small></div>
   </header>
 
-  <section id="sharing">
+  <aside id="attention" hidden aria-labelledby="needs"><strong id="needs">Needs you</strong>
+    <div role="status" id="reason"></div><a href="#dash">Review Dash access</a>
+  </aside>
+  <nav class="tasks" aria-label="Device tasks"><a href="#dash">Dash</a><a href="#sharing">Sharing</a><a href="#storage">Storage</a></nav>
+  <section id="sharing" tabindex="-1">
     <h2>Sharing <label class="switch"><input type="checkbox" id="share-toggle" /><span></span></label></h2>
     <div id="share-off" class="muted small">Off. Turn on to let rbq peers on a network you trust
       read objects and add new ones. Nothing is ever overwritten or deleted by a peer.</div>
@@ -133,7 +143,7 @@
     </div>
   </section>
 
-  <section id="dash">
+  <section id="dash" tabindex="-1">
     <h2>Dash</h2>
     <p class="muted small" style="margin:0 0 8px">Give this phone its own credential to your private RBQ
       repository at Dash. You approve it in Dash with your passkey; no token is typed or copied.</p>
@@ -154,7 +164,7 @@
     <ul class="clean" id="clients"><li class="muted small">No peers yet.</li></ul>
   </section>
 
-  <section>
+  <section id="storage" tabindex="-1">
     <h2>Storage <button id="refresh" class="small">Refresh</button></h2>
     <div class="stats">
       <div class="stat"><span class="muted small">Objects</span><b id="objects">–</b></div>
@@ -337,7 +347,7 @@ function renderPaired(list, quic) {
 }
 
 // ── Dash pairing ──
-let dashActive = null, dashTimer = null;
+let dashActive = null, dashTimer = null, lastCredentials = null;
 const dashReports = {}; // credential id → last send report, kept across refreshes
 const dashWhen = (seconds) => new Date(seconds * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC";
 function renderDashPairing(p) {
@@ -354,9 +364,20 @@ function renderDashPairing(p) {
     </div>
     ${p.qr_svg ? `<div class="qr" title="Scan with a device signed in to Dash">${p.qr_svg}</div>` : ""}`;
 }
+function deviceAttention(status, now) {
+  if (status.error) return "Dash status unavailable. Check the device details and retry.";
+  if (status.pending.some(p => p.expires_at > now)) return "Pairing is waiting. Check both codes before approving.";
+  const active = status.credentials.filter(c => !c.disabled);
+  if (active.some(c => c.expires_at <= now)) return "A device credential expired. Pair again if you still need access.";
+  if (active.some(c => c.expires_at <= now + 7 * 86400)) return "A device credential expires within a week. Review its expiry.";
+  return "";
+}
 function renderDash(status) {
+  const attention = deviceAttention(status, Date.now() / 1000);
+  if ($("#reason").textContent !== attention) $("#reason").textContent = attention;
+  $("#attention").hidden = !attention;
   const credentials = status.credentials;
-  $("#dash-credentials").innerHTML = credentials.length ? credentials.map((c) => {
+  const html = credentials.length ? credentials.map((c) => {
     const expired = c.expires_at * 1000 <= Date.now();
     return `<li class="client">
       <div class="row spread"><span class="row"><b>Paired with ${esc(new URL(c.audience.endpoint).host)}</b>
@@ -368,6 +389,11 @@ function renderDash(status) {
       <div class="small" data-dash-report="${esc(c.id)}">${esc(dashReports[c.id] ?? "")}</div>
     </li>`;
   }).join("") : "";
+  const list = $("#dash-credentials");
+  if (html !== lastCredentials) {
+    list.innerHTML = html;
+    lastCredentials = html;
+  }
   // A pairing left unfinished (app closed): offer to resume it.
   if (!dashActive && status.pending.length) {
     const p = status.pending[0];
@@ -377,13 +403,19 @@ function renderDash(status) {
 function startDashPoll(p) {
   dashActive = p; renderDashPairing(p);
   clearInterval(dashTimer);
+  let polling = false;
   dashTimer = setInterval(async () => {
+    if (polling || document.hidden || dashActive !== p) return;
+    polling = true;
     try {
       const progress = await invoke("dash_pair_poll", { pairingId: p.pairing_id });
+      if (dashActive !== p) return;
       if (progress.credential) { toast("Paired with Dash"); stopDashPoll(); refresh(); }
       else if (progress.state !== "pending" && progress.state !== "approved") { toast(`Pairing ${progress.state}`); stopDashPoll(); refresh(); }
       else if (progress.state === "approved" && $("#dash-wait")) $("#dash-wait").textContent = "Approved; collecting the credential…";
-    } catch (e) { toast(String(e)); stopDashPoll(); refresh(); }
+    } catch (e) {
+      if (dashActive === p) { toast(String(e)); stopDashPoll(); refresh(); }
+    } finally { polling = false; }
   }, 3000);
 }
 function stopDashPoll() { clearInterval(dashTimer); dashTimer = null; dashActive = null; renderDashPairing(null); }
@@ -422,7 +454,16 @@ document.addEventListener("click", async (event) => {
   } catch (e) { toast(String(e)); }
 });
 
-async function refresh() {
+let refreshing = null, refreshAgain = false;
+function refresh() {
+  if (refreshing) { refreshAgain = true; return refreshing; }
+  refreshing = refreshOnce().finally(() => {
+    refreshing = null;
+    if (refreshAgain) { refreshAgain = false; refresh(); }
+  });
+  return refreshing;
+}
+async function refreshOnce() {
   try {
     const [o, v, paired, dash] = await Promise.all([invoke("overview"), invoke("volumes"), invoke("paired_devices"),
       invoke("dash_status").catch((e) => ({ error: String(e), pending: [], credentials: [] }))]);
@@ -502,7 +543,8 @@ refresh().finally(() => {
   // Keep the splash visible briefly so the hand-off from the native splash is smooth.
   setTimeout(() => $("#splash").classList.add("hide"), Math.max(0, 1100 - (Date.now() - started)));
 });
-setInterval(() => { if (!document.hidden) refresh(); }, 2000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+setInterval(() => { if (!document.hidden && !refreshing) refresh(); }, 2000);
 </script>
 </body>
 </html>
