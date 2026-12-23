@@ -7,8 +7,9 @@
 //   server → client, binary: 8-byte big-endian offset, then output bytes
 //   server → client, text:   {"t":"hello","session":ID,"offset":N} | {"t":"gap","from":N} | {"t":"exit","code":N}
 //   client → server, text:   {"t":"i","d":STRING} | {"t":"r","c":COLS,"r":ROWS}
+import { STORAGE_KEY, chooseLanguage, fallbackChain, languageOf, pickerGroups } from './languages.js';
+import { TEXTS } from './texts.js';
 (() => {
-  'use strict';
   const status = document.getElementById('status');
   const term = new Terminal({ cursorBlink: true, scrollback: 10000, fontFamily: 'ui-monospace, monospace', fontSize: 14 });
   const fit = new FitAddon.FitAddon();
@@ -24,7 +25,40 @@
   let offset = stored.session === session ? Math.max(0, (stored.offset || 0) - REPLAY_BYTES) : 0;
   let socket = null, retry = 0, pending = [], exited = false;
   const save = () => { try { sessionStorage.setItem('rbq-term', JSON.stringify({ session, offset })); } catch { /* private mode */ } };
-  const show = (text, state) => { status.textContent = text; status.dataset.state = state; };
+
+  // The language is chosen as on every RAGBAZ site: ?lang=, the saved choice,
+  // then the browser. The terminal itself always runs left to right.
+  const available = ['en', ...Object.keys(TEXTS)];
+  const picker = document.getElementById('language');
+  let texts = {}, last = ['starting…', 'wait', {}];
+  const tr = (en, values = {}) => (texts[en] ?? en).replace(/\{(\w+)\}/g, (whole, name) => Object.hasOwn(values, name) ? `\u2068${values[name]}\u2069` : whole);
+  const show = (...state) => { last = state; status.textContent = tr(state[0], state[2]); status.dataset.state = state[1]; };
+  const speak = code => {
+    const shown = fallbackChain(code, available)[0] ?? 'en';
+    texts = TEXTS[shown] ?? {};
+    document.documentElement.lang = shown;
+    status.dir = languageOf(shown).dir;
+    picker.replaceChildren(...pickerGroups(available, shown).map(group => {
+      const element = document.createElement('optgroup');
+      element.label = group.label;
+      for (const l of group.languages) {
+        const option = new Option(l.label + (l.available ? '' : ' *'), l.code);
+        option.lang = l.code;
+        element.append(option);
+      }
+      return element;
+    }));
+    picker.value = code;
+    picker.setAttribute('aria-label', tr('Language'));
+    picker.title = code === shown ? '' : tr('No texts in this language yet. Shown in {language}.', { language: languageOf(shown).name });
+    show(...last);
+  };
+  const saved = (() => { try { return localStorage.getItem(STORAGE_KEY); } catch { return null; } })();
+  const keep = code => { try { localStorage.setItem(STORAGE_KEY, code); } catch { /* private mode */ } };
+  const choice = chooseLanguage({ url: location.href, stored: saved, browser: navigator.languages, available });
+  if (choice.source === 'url') keep(choice.code); // the address is replaced when connected
+  speak(choice.code);
+  picker.addEventListener('change', () => { keep(picker.value); speak(picker.value); term.focus(); });
   const send = message => {
     const text = JSON.stringify(message);
     if (socket && socket.readyState === WebSocket.OPEN) socket.send(text);
@@ -39,7 +73,8 @@
     url.searchParams.set('offset', String(offset));
     url.searchParams.set('cols', String(term.cols));
     url.searchParams.set('rows', String(term.rows));
-    show(retry ? `reconnecting (attempt ${retry})…` : 'connecting…', 'wait');
+    if (retry) show('reconnecting (attempt {n})…', 'wait', { n: retry });
+    else show('connecting…', 'wait');
     socket = new WebSocket(url);
     socket.binaryType = 'arraybuffer';
     socket.onmessage = event => {
@@ -48,14 +83,14 @@
         if (m.t === 'hello') {
           session = m.session; offset = Math.max(offset, m.offset); retry = 0; save();
           history.replaceState(null, '', `?session=${encodeURIComponent(session)}`);
-          show(`connected · ${m.identity} · session ${session.slice(0, 8)}`, 'ok');
+          show('connected · {who} · session {id}', 'ok', { who: m.identity, id: session.slice(0, 8) });
           for (const text of pending.splice(0)) socket.send(text);
         } else if (m.t === 'gap') {
-          term.write(`\r\n\x1b[33m[rbq: ${m.from - offset} bytes of output fell out of the server's buffer]\x1b[0m\r\n`);
+          term.write(`\r\n\x1b[33m[rbq: ${tr("{n} bytes of output fell out of the server's buffer", { n: m.from - offset })}]\x1b[0m\r\n`);
           offset = m.from;
         } else if (m.t === 'exit') {
           exited = true;
-          show(`shell exited (${m.code})`, 'off');
+          show('shell exited ({code})', 'off', { code: m.code });
           try { sessionStorage.removeItem('rbq-term'); } catch { /* ignore */ }
         }
         return;
@@ -76,7 +111,7 @@
       if (event.code === 4401 || event.code === 4403) { show(event.reason || 'not authorised', 'off'); return; }
       retry += 1;
       const delay = Math.min(10000, 250 * 2 ** Math.min(retry, 6)) * (0.8 + Math.random() * 0.4);
-      show(`offline · retrying in ${Math.round(delay / 1000)} s`, 'wait');
+      show('offline · retrying in {n} s', 'wait', { n: Math.round(delay / 1000) });
       setTimeout(connect, delay);
     };
   }

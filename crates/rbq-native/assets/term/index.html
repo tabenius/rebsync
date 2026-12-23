@@ -9,7 +9,9 @@
   :root { color-scheme: dark; }
   html, body { margin: 0; height: 100%; background: #101418; color: #d8e3e8; font: 13px ui-sans-serif, system-ui, sans-serif; }
   body { display: flex; flex-direction: column; }
-  #status { padding: 4px 10px; border-bottom: 1px solid #26313a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #bar { display: flex; align-items: center; border-bottom: 1px solid #26313a; }
+  #language { flex: none; max-width: 40vw; margin: 2px 6px; background: #1a222a; color: inherit; border: 1px solid #26313a; border-radius: 4px; font: inherit; }
+  #status { flex: 1; min-width: 0; padding: 4px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #status[data-state="ok"]::before { content: "● "; color: #8fbc6a; }
   #status[data-state="wait"]::before { content: "● "; color: #d9b44a; }
   #status[data-state="off"]::before { content: "● "; color: #e0705f; }
@@ -17,10 +19,10 @@
 </style>
 </head>
 <body>
-<div id="status" role="status" aria-live="polite" data-state="wait">starting…</div>
+<div id="bar"><div id="status" role="status" aria-live="polite" data-state="wait">starting…</div><select id="language" aria-label="Language"></select></div>
 <div id="term"></div>
 <script src="xterm.js"></script>
 <script src="addon-fit.js"></script>
-<script src="client.js"></script>
+<script type="module" src="client.js"></script>
 </body>
 </html>

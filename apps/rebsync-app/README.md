@@ -277,3 +277,17 @@ changes:
 - There are splash themes and resources.
 
 Re-check these if `tauri android init` regenerates the project.
+
+## Languages
+
+`dist/languages/languages.js` is the list shared by all RAGBAZ interfaces, pinned
+from ragbaz-common (`PIN.json`); never edit it by hand. Write the app's texts in
+English where they are used, `tr('Expires {time}', { time })`, or `h(…)` in an
+HTML template, which escapes them, and add them to every
+`dist/languages/<code>.json`. The translations are by machine and unreviewed, and
+the app says so. Texts from the core are shown as they are, in English.
+
+```bash
+node --test apps/rebsync-app/languages.test.mjs   # nothing missing or stale
+node apps/rebsync-app/tests/languages-ui.mjs      # in Chromium, needs Playwright
+```
