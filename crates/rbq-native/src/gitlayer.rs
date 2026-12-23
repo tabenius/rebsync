@@ -607,12 +607,32 @@ pub fn restore(
             .arg(into),
         timeout,
     )?;
+    // Clone leaves other branches under refs/remotes/origin. Promote them
+    // before removing origin, including tags outside the checked-out history.
+    // The source is our private, verified scratch repo. The checked-out branch
+    // already points to the same commit, so exclude it from the fetch.
+    let last = links.last().expect("non-empty chain");
+    let mut fetch = process::git(into);
+    fetch
+        .args(["fetch", "--atomic", "--no-tags", "--no-write-fetch-head"])
+        .arg(&scratch)
+        .args(["refs/heads/*:refs/heads/*", "refs/tags/*:refs/tags/*"]);
+    if let Ok(branch) = process::text(
+        process::git(into).args(["symbolic-ref", "--quiet", "HEAD"]),
+        timeout,
+    ) {
+        fetch.arg(format!("^{}", branch.trim()));
+    }
+    process::checked(&mut fetch, timeout).context("restore all snapshot branches and tags")?;
+    ensure!(
+        refs(into, timeout)? == recorded_refs(last),
+        "restored branches or tags differ from the verified snapshot"
+    );
     // The scratch repository is about to vanish.
     process::checked(
         process::git(into).args(["remote", "remove", "origin"]),
         timeout,
     )?;
-    let last = links.last().expect("non-empty chain");
     Ok(
         json!({"id": last.id, "restored_to": into, "chain_length": links.len(),
         "heads": last.owner.get("heads"),
