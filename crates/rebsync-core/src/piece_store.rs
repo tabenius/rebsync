@@ -43,8 +43,7 @@ struct EdgeHeader {
 }
 
 fn hex(name: &str) -> bool {
-    name.bytes()
-        .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    name.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 /// A short link names a piece. Its domain and access are supplied separately.
@@ -64,9 +63,9 @@ impl Kind {
                     (1..=128).contains(&name.len())
                         && match scheme {
                             "piece" | "draft" => hex(name),
-                            "change-set" => name.bytes().all(|b| {
-                                b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')
-                            }),
+                            "change-set" => name
+                                .bytes()
+                                .all(|b| { b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_') }),
                             _ => false,
                         },
                     "invalid logical reference"
