@@ -9,12 +9,19 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   portable-wire:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: wasm32-unknown-unknown,wasm32-wasip1
       - run: cargo test --locked --manifest-path crates/rbq-stream-wire/Cargo.toml
@@ -28,6 +35,7 @@ jobs:
       - run: cargo check --locked --manifest-path crates/rbq-stream-wire/Cargo.toml --target wasm32-wasip1
   android-native:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -39,8 +47,10 @@ jobs:
           - target: armv7-linux-androideabi
             clang: armv7a-linux-androideabi24-clang
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: ${{ matrix.target }}
       - name: Install Android NDK
@@ -61,9 +71,12 @@ jobs:
           cargo build --locked --manifest-path evaluations/backup-engine/Cargo.toml --target "$TARGET" --lib --bin rbq-rustic-worker
   native-ipc:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - run: sudo apt-get update && sudo apt-get install -y restic
       - run: cargo build --locked -p rebsync-cli --no-default-features --bin rbq
       - run: cargo generate-lockfile --manifest-path evaluations/backup-engine/Cargo.toml
@@ -71,10 +84,13 @@ jobs:
       - run: python3 evaluations/backup-engine/tests/stream-ipc.py target/debug/rbq evaluations/backup-engine/target/debug/rbq-rustic-worker
   native-wasm-probe:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: wasm32-wasip1
       - run: cargo generate-lockfile --manifest-path evaluations/backup-engine/Cargo.toml
