@@ -12,6 +12,7 @@ use std::{cell::RefCell, collections::BTreeMap};
 struct Memory {
     objects: RefCell<BTreeMap<String, Vec<u8>>>,
     writes: RefCell<Vec<String>>,
+    reads: RefCell<Vec<String>>,
     fail_write: RefCell<Option<usize>>,
     hostile_listing: RefCell<Option<Value>>,
 }
@@ -38,6 +39,7 @@ impl RepositoryApi for Memory {
         )
     }
     fn read(&self, key: &str) -> Result<Vec<u8>> {
+        self.reads.borrow_mut().push(key.to_owned());
         self.objects
             .borrow()
             .get(key)
@@ -115,12 +117,16 @@ fn push_and_pull_roundtrip_is_additive_hash_checked_and_source_scoped() {
     let pulled = repository_sync::pull(&remote, &destination, "laptop-uuid", &layers).unwrap();
     assert!(pulled.complete);
     assert_eq!(pulled.transferred, pushed.transferred);
-    assert_eq!(
-        repository_sync::pull(&remote, &destination, "laptop-uuid", &layers)
-            .unwrap()
-            .transferred,
-        0
-    );
+    remote.reads.borrow_mut().clear();
+    let retry = repository_sync::pull(&remote, &destination, "laptop-uuid", &layers).unwrap();
+    assert!(retry.complete);
+    assert_eq!(retry.transferred, 0);
+    assert_eq!(retry.already_present, pushed.transferred);
+    assert_eq!(retry.verified_snapshots, 1);
+    let reads = remote.reads.borrow();
+    assert!(reads.iter().any(|key| key.contains("/snapshots/")));
+    assert!(!reads.iter().any(|key| key.contains("/chunks/")));
+    drop(reads);
     assert!(destination.list_prefix("frog/", 0).unwrap().is_empty());
     let scoped =
         FsObjectStorage::open(dir.path().join("download/sources/v1/laptop-uuid/objects")).unwrap();

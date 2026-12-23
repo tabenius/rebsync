@@ -173,3 +173,20 @@ encrypted remote snapshot present, remotely integrity-checked, and
 independently owner-recoverable. Preserve a testable open protocol and explicit
 opt-in replication. Add a native S3 `ObjectStorage` backend only as a
 separate encrypted and capability-reviewed track.
+
+## Reconciled operator declaration and publication safety
+
+`python3 scripts/rbq-s3-recovery.py capabilities` prints a credential-free
+portable substrate report for the encrypted restic workflow without contacting
+S3. It advertises encryption by the selected engine, not provider availability,
+atomic multi-object operations, crash durability or independent recovery.
+`rbq storage capabilities` reports the scoped read-only native handle instead
+of running a write probe. Both can be selected in the fleet viewer.
+
+Restore now reserves the destination name exclusively and publishes the
+verified tree beneath its `verified/` child. Use the returned absolute
+`restored_storage_root`, not a guessed path. A racing directory is never
+overwritten. The script's success only means exact byte and structural
+comparison; it cannot establish a second machine or application-owner restore.
+The input receipt is bounded and its entries are validated before invoking
+restic. No live cloud drill is claimed.
