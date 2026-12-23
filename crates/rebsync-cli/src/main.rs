@@ -131,6 +131,18 @@ enum GiftAction {
     },
 }
 #[derive(Subcommand)]
+enum SealedAction {
+    /// Check that a file is a sealed filled template, without opening it.
+    /// Read-only; it cannot tell whether a passphrase or recovery code works.
+    Verify {
+        /// Sealed template JSON file; `-` reads standard input.
+        path: PathBuf,
+        /// The object key it was stored under; it must name these exact bytes.
+        #[arg(long)]
+        key: Option<String>,
+    },
+}
+#[derive(Subcommand)]
 enum CompletionAction {
     /// Write completion scripts and print the shell restart ritual.
     Install(InstallCompletionsArgs),
@@ -167,6 +179,11 @@ enum Action {
     Term {
         #[command(subcommand)]
         command: TermAction,
+    },
+    /// Check sealed (encrypted) files without opening them or reading configuration.
+    Sealed {
+        #[command(subcommand)]
+        command: SealedAction,
     },
     /// Check signed gifts without reading configuration.
     Gift {
@@ -2779,6 +2796,41 @@ fn gift_action(action: &GiftAction) -> Result<i32> {
     }
 }
 
+fn sealed_action(action: &SealedAction) -> Result<i32> {
+    use rbq_native::sealed_template::{self, SealedRefusal};
+    let SealedAction::Verify { path, key } = action;
+    let limit = sealed_template::MAX_ENVELOPE_BYTES as u64;
+    let bytes = if path.as_os_str() == "-" {
+        rbq_native::wire::read_bounded(std::io::stdin().lock(), limit)?
+    } else {
+        rbq_native::wire::read_bounded(std::fs::File::open(path)?, limit)?
+    };
+    let outcome = bytes
+        .ok_or(SealedRefusal::TooLarge)
+        .and_then(|bytes| match key {
+            Some(key) => sealed_template::observe_object(key, &bytes),
+            None => sealed_template::observe(&bytes),
+        });
+    let value = match &outcome {
+        Ok(seen) => serde_json::json!({
+            "schema": "rbq.sealed-template.verify.v1",
+            "valid": true,
+            "key": seen.key,
+            "sha256": seen.sha256,
+            "size": seen.size,
+            "key_checked": key.is_some(),
+            "note": "Sealed shape and digest only: not opened, and not whether a passphrase or recovery code works.",
+        }),
+        Err(refusal) => serde_json::json!({
+            "schema": "rbq.sealed-template.verify.v1",
+            "valid": false,
+            "reason": refusal.code(),
+        }),
+    };
+    println!("{}", serde_json::to_string_pretty(&value)?);
+    Ok(if outcome.is_ok() { 0 } else { 2 })
+}
+
 fn verify_case(
     path: &std::path::Path,
     package: Option<&std::path::Path>,
@@ -2956,6 +3008,7 @@ fn entry() -> Result<i32> {
                 Some(
                     Action::Completions { .. }
                         | Action::Gift { .. }
+                        | Action::Sealed { .. }
                         | Action::InstallCompletions(_)
                         | Action::Repository(_)
                         | Action::Dash(_)
@@ -2989,6 +3042,9 @@ fn entry() -> Result<i32> {
     }
     if let Some(Action::Gift { command }) = &cli.command {
         return gift_action(command);
+    }
+    if let Some(Action::Sealed { command }) = &cli.command {
+        return sealed_action(command);
     }
     if let Some(Action::InstallCompletions(args)) = &cli.command {
         return install_completions(args, cli.json);
@@ -3070,6 +3126,7 @@ fn entry() -> Result<i32> {
             unreachable!("completions return before config loading")
         }
         Some(Action::Gift { .. }) => unreachable!("gift checks return before config loading"),
+        Some(Action::Sealed { .. }) => unreachable!("sealed checks return before config loading"),
         Some(Action::InstallCompletions(_)) => {
             unreachable!("completion installation returns before config loading")
         }

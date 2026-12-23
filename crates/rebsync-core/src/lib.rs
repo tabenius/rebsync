@@ -20,6 +20,7 @@ pub mod rbq_contract;
 pub mod receipt;
 pub mod recovery;
 pub mod repo_registry;
+pub mod sealed_template;
 pub mod sessions;
 pub mod storage;
 pub mod transfer;

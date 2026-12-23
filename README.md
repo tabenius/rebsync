@@ -276,6 +276,15 @@ cannot tell whether Dash has since revoked the share. Dash keeps the ciphertext
 as ordinary objects under `cases/v1/` in the owner's private repository, so
 `rbq repository read` can copy it.
 
+### Sealed filled templates
+
+`rbq sealed verify FILE [--key KEY]` checks that a file is a filled letter
+template sealed as `ragbaz.mallinstans-krypterad/v1`, without opening it. It
+prints the SHA-256, the size and the object key; `--key` also requires that the
+object was stored under its own digest. It exits `0` when valid and `2` with
+`too_large`, `malformed_sealed_template` or `key_mismatch` otherwise, so
+plaintext is refused. See [sealed templates](docs/sealed-templates.md).
+
 ### Private Dash repository access
 
 The separate `rbq repository` command accesses an opt-in, account-private

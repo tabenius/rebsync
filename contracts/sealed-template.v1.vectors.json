@@ -1,0 +1,106 @@
+{
+  "format": {
+    "repository": "tabenius/pieces.ragbaz",
+    "path": "public/mallinstans-format.js",
+    "commit": "dbb1371dafd6aa599b4178ee4cff940c9f256e14",
+    "sha256": "21d8635041d5c64d0c184dbcaf059b06c7f09244b670c0484eed7d67e9dc8970"
+  },
+  "max_envelope_bytes": 245760,
+  "cases": [
+    {
+      "name": "one passphrase",
+      "expect": "ok",
+      "text": "{\"schema\":\"ragbaz.mallinstans-krypterad/v1\",\"id\":\"00000000-0000-4000-8000-000000000000\",\"cipher\":\"AES-256-GCM\",\"iv\":\"AQEBAQEBAQEBAQEB\",\"ciphertext\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg==\",\"recipients\":[{\"type\":\"passphrase\",\"kdf\":{\"name\":\"PBKDF2\",\"hash\":\"SHA-256\",\"iterations\":600000,\"salt\":\"AwMDAwMDAwMDAwMDAwMDAw==\"},\"iv\":\"AwMDAwMDAwMDAwMD\",\"wrapped\":\"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD\"}]}"
+    },
+    {
+      "name": "a passphrase and a file recovery code",
+      "expect": "ok",
+      "text": "{\"schema\":\"ragbaz.mallinstans-krypterad/v1\",\"id\":\"00000000-0000-4000-8000-000000000000\",\"cipher\":\"AES-256-GCM\",\"iv\":\"AQEBAQEBAQEBAQEB\",\"ciphertext\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg==\",\"recipients\":[{\"type\":\"passphrase\",\"kdf\":{\"name\":\"PBKDF2\",\"hash\":\"SHA-256\",\"iterations\":600000,\"salt\":\"AwMDAwMDAwMDAwMDAwMDAw==\"},\"iv\":\"AwMDAwMDAwMDAwMD\",\"wrapped\":\"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD\"},{\"type\":\"passphrase\",\"kdf\":{\"name\":\"PBKDF2\",\"hash\":\"SHA-256\",\"iterations\":600000,\"salt\":\"BAQEBAQEBAQEBAQEBAQEBA==\"},\"iv\":\"BAQEBAQEBAQEBAQE\",\"wrapped\":\"BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE\"}]}"
+    },
+    {
+      "name": "the most key derivation rounds",
+      "expect": "ok",
+      "text": "{\"schema\":\"ragbaz.mallinstans-krypterad/v1\",\"id\":\"00000000-0000-4000-8000-000000000000\",\"cipher\":\"AES-256-GCM\",\"iv\":\"AQEBAQEBAQEBAQEB\",\"ciphertext\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg==\",\"recipients\":[{\"type\":\"passphrase\",\"kdf\":{\"name\":\"PBKDF2\",\"hash\":\"SHA-256\",\"iterations\":2000000,\"salt\":\"AwMDAwMDAwMDAwMDAwMDAw==\"},\"iv\":\"AwMDAwMDAwMDAwMD\",\"wrapped\":\"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD\"}]}"
+    },
+    {
+      "name": "plaintext filled template",
+      "expect": "malformed_sealed_template",
+      "text": "{\"schema\":\"ragbaz.mallinstans/v1\",\"values\":{\"namn\":\"Exempel\"}}"
+    },
+    {
+      "name": "plaintext beside the ciphertext",
+      "expect": "malformed_sealed_template",
+      "text": "{\"schema\":\"ragbaz.mallinstans-krypterad/v1\",\"id\":\"00000000-0000-4000-8000-000000000000\",\"cipher\":\"AES-256-GCM\",\"iv\":\"AQEBAQEBAQEBAQEB\",\"ciphertext\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg==\",\"recipients\":[{\"type\":\"passphrase\",\"kdf\":{\"name\":\"PBKDF2\",\"hash\":\"SHA-256\",\"iterations\":600000,\"salt\":\"AwMDAwMDAwMDAwMDAwMDAw==\"},\"iv\":\"AwMDAwMDAwMDAwMD\",\"wrapped\":\"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD\"}],\"values\":{\"namn\":\"Exempel\"}}"
+    },
+    {
+      "name": "an encrypted case is another format",
+      "expect": "malformed_sealed_template",
+      "text": "{\"schema\":\"ragbaz.arendepaket-krypterat/v1\",\"id\":\"00000000-0000-4000-8000-000000000000\",\"cipher\":\"AES-256-GCM\",\"iv\":\"AQEBAQEBAQEBAQEB\",\"ciphertext\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg==\",\"recipients\":[{\"type\":\"passphrase\",\"kdf\":{\"name\":\"PBKDF2\",\"hash\":\"SHA-256\",\"iterations\":600000,\"salt\":\"AwMDAwMDAwMDAwMDAwMDAw==\"},\"iv\":\"AwMDAwMDAwMDAwMD\",\"wrapped\":\"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD\"}]}"
+    },
+    {
+      "name": "unknown cipher",
+      "expect": "malformed_sealed_template",
+      "text": "{\"schema\":\"ragbaz.mallinstans-krypterad/v1\",\"id\":\"00000000-0000-4000-8000-000000000000\",\"cipher\":\"AES-128-GCM\",\"iv\":\"AQEBAQEBAQEBAQEB\",\"ciphertext\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg==\",\"recipients\":[{\"type\":\"passphrase\",\"kdf\":{\"name\":\"PBKDF2\",\"hash\":\"SHA-256\",\"iterations\":600000,\"salt\":\"AwMDAwMDAwMDAwMDAwMDAw==\"},\"iv\":\"AwMDAwMDAwMDAwMD\",\"wrapped\":\"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD\"}]}"
+    },
+    {
+      "name": "id is not a random UUID",
+      "expect": "malformed_sealed_template",
+      "text": "{\"schema\":\"ragbaz.mallinstans-krypterad/v1\",\"id\":\"00000000-0000-1000-8000-000000000000\",\"cipher\":\"AES-256-GCM\",\"iv\":\"AQEBAQEBAQEBAQEB\",\"ciphertext\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg==\",\"recipients\":[{\"type\":\"passphrase\",\"kdf\":{\"name\":\"PBKDF2\",\"hash\":\"SHA-256\",\"iterations\":600000,\"salt\":\"AwMDAwMDAwMDAwMDAwMDAw==\"},\"iv\":\"AwMDAwMDAwMDAwMD\",\"wrapped\":\"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD\"}]}"
+    },
+    {
+      "name": "no recipient",
+      "expect": "malformed_sealed_template",
+      "text": "{\"schema\":\"ragbaz.mallinstans-krypterad/v1\",\"id\":\"00000000-0000-4000-8000-000000000000\",\"cipher\":\"AES-256-GCM\",\"iv\":\"AQEBAQEBAQEBAQEB\",\"ciphertext\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg==\",\"recipients\":[]}"
+    },
+    {
+      "name": "nine recipients",
+      "expect": "malformed_sealed_template",
+      "text": "{\"schema\":\"ragbaz.mallinstans-krypterad/v1\",\"id\":\"00000000-0000-4000-8000-000000000000\",\"cipher\":\"AES-256-GCM\",\"iv\":\"AQEBAQEBAQEBAQEB\",\"ciphertext\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg==\",\"recipients\":[{\"type\":\"passphrase\",\"kdf\":{\"name\":\"PBKDF2\",\"hash\":\"SHA-256\",\"iterations\":600000,\"salt\":\"AAAAAAAAAAAAAAAAAAAAAA==\"},\"iv\":\"AAAAAAAAAAAAAAAA\",\"wrapped\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"type\":\"passphrase\",\"kdf\":{\"name\":\"PBKDF2\",\"hash\":\"SHA-256\",\"iterations\":600000,\"salt\":\"AQEBAQEBAQEBAQEBAQEBAQ==\"},\"iv\":\"AQEBAQEBAQEBAQEB\",\"wrapped\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB\"},{\"type\":\"passphrase\",\"kdf\":{\"name\":\"PBKDF2\",\"hash\":\"SHA-256\",\"iterations\":600000,\"salt\":\"AgICAgICAgICAgICAgICAg==\"},\"iv\":\"AgICAgICAgICAgIC\",\"wrapped\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIC\"},{\"type\":\"passphrase\",\"kdf\":{\"name\":\"PBKDF2\",\"hash\":\"SHA-256\",\"iterations\":600000,\"salt\":\"AwMDAwMDAwMDAwMDAwMDAw==\"},\"iv\":\"AwMDAwMDAwMDAwMD\",\"wrapped\":\"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD\"},{\"type\":\"passphrase\",\"kdf\":{\"name\":\"PBKDF2\",\"hash\":\"SHA-256\",\"iterations\":600000,\"salt\":\"BAQEBAQEBAQEBAQEBAQEBA==\"},\"iv\":\"BAQEBAQEBAQEBAQE\",\"wrapped\":\"BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE\"},{\"type\":\"passphrase\",\"kdf\":{\"name\":\"PBKDF2\",\"hash\":\"SHA-256\",\"iterations\":600000,\"salt\":\"BQUFBQUFBQUFBQUFBQUFBQ==\"},\"iv\":\"BQUFBQUFBQUFBQUF\",\"wrapped\":\"BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUF\"},{\"type\":\"passphrase\",\"kdf\":{\"name\":\"PBKDF2\",\"hash\":\"SHA-256\",\"iterations\":600000,\"salt\":\"BgYGBgYGBgYGBgYGBgYGBg==\"},\"iv\":\"BgYGBgYGBgYGBgYG\",\"wrapped\":\"BgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYG\"},{\"type\":\"passphrase\",\"kdf\":{\"name\":\"PBKDF2\",\"hash\":\"SHA-256\",\"iterations\":600000,\"salt\":\"BwcHBwcHBwcHBwcHBwcHBw==\"},\"iv\":\"BwcHBwcHBwcHBwcH\",\"wrapped\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcH\"},{\"type\":\"passphrase\",\"kdf\":{\"name\":\"PBKDF2\",\"hash\":\"SHA-256\",\"iterations\":600000,\"salt\":\"CAgICAgICAgICAgICAgICA==\"},\"iv\":\"CAgICAgICAgICAgI\",\"wrapped\":\"CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI\"}]}"
+    },
+    {
+      "name": "unknown recipient type",
+      "expect": "malformed_sealed_template",
+      "text": "{\"schema\":\"ragbaz.mallinstans-krypterad/v1\",\"id\":\"00000000-0000-4000-8000-000000000000\",\"cipher\":\"AES-256-GCM\",\"iv\":\"AQEBAQEBAQEBAQEB\",\"ciphertext\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg==\",\"recipients\":[{\"type\":\"x25519\",\"kdf\":{\"name\":\"PBKDF2\",\"hash\":\"SHA-256\",\"iterations\":600000,\"salt\":\"AwMDAwMDAwMDAwMDAwMDAw==\"},\"iv\":\"AwMDAwMDAwMDAwMD\",\"wrapped\":\"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD\"}]}"
+    },
+    {
+      "name": "too few key derivation rounds",
+      "expect": "malformed_sealed_template",
+      "text": "{\"schema\":\"ragbaz.mallinstans-krypterad/v1\",\"id\":\"00000000-0000-4000-8000-000000000000\",\"cipher\":\"AES-256-GCM\",\"iv\":\"AQEBAQEBAQEBAQEB\",\"ciphertext\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg==\",\"recipients\":[{\"type\":\"passphrase\",\"kdf\":{\"name\":\"PBKDF2\",\"hash\":\"SHA-256\",\"iterations\":599999,\"salt\":\"AwMDAwMDAwMDAwMDAwMDAw==\"},\"iv\":\"AwMDAwMDAwMDAwMD\",\"wrapped\":\"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD\"}]}"
+    },
+    {
+      "name": "too many key derivation rounds",
+      "expect": "malformed_sealed_template",
+      "text": "{\"schema\":\"ragbaz.mallinstans-krypterad/v1\",\"id\":\"00000000-0000-4000-8000-000000000000\",\"cipher\":\"AES-256-GCM\",\"iv\":\"AQEBAQEBAQEBAQEB\",\"ciphertext\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg==\",\"recipients\":[{\"type\":\"passphrase\",\"kdf\":{\"name\":\"PBKDF2\",\"hash\":\"SHA-256\",\"iterations\":2000001,\"salt\":\"AwMDAwMDAwMDAwMDAwMDAw==\"},\"iv\":\"AwMDAwMDAwMDAwMD\",\"wrapped\":\"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD\"}]}"
+    },
+    {
+      "name": "the passphrase is included",
+      "expect": "malformed_sealed_template",
+      "text": "{\"schema\":\"ragbaz.mallinstans-krypterad/v1\",\"id\":\"00000000-0000-4000-8000-000000000000\",\"cipher\":\"AES-256-GCM\",\"iv\":\"AQEBAQEBAQEBAQEB\",\"ciphertext\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg==\",\"recipients\":[{\"type\":\"passphrase\",\"kdf\":{\"name\":\"PBKDF2\",\"hash\":\"SHA-256\",\"iterations\":600000,\"salt\":\"AwMDAwMDAwMDAwMDAwMDAw==\"},\"iv\":\"AwMDAwMDAwMDAwMD\",\"wrapped\":\"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD\",\"passphrase\":\"example\"}]}"
+    },
+    {
+      "name": "short salt",
+      "expect": "malformed_sealed_template",
+      "text": "{\"schema\":\"ragbaz.mallinstans-krypterad/v1\",\"id\":\"00000000-0000-4000-8000-000000000000\",\"cipher\":\"AES-256-GCM\",\"iv\":\"AQEBAQEBAQEBAQEB\",\"ciphertext\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg==\",\"recipients\":[{\"type\":\"passphrase\",\"kdf\":{\"name\":\"PBKDF2\",\"hash\":\"SHA-256\",\"iterations\":600000,\"salt\":\"AwMDAwMDAwMDAwMDAwMD\"},\"iv\":\"AwMDAwMDAwMDAwMD\",\"wrapped\":\"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD\"}]}"
+    },
+    {
+      "name": "ciphertext without content",
+      "expect": "malformed_sealed_template",
+      "text": "{\"schema\":\"ragbaz.mallinstans-krypterad/v1\",\"id\":\"00000000-0000-4000-8000-000000000000\",\"cipher\":\"AES-256-GCM\",\"iv\":\"AQEBAQEBAQEBAQEB\",\"ciphertext\":\"AgICAgICAgICAgICAgICAg==\",\"recipients\":[{\"type\":\"passphrase\",\"kdf\":{\"name\":\"PBKDF2\",\"hash\":\"SHA-256\",\"iterations\":600000,\"salt\":\"AwMDAwMDAwMDAwMDAwMDAw==\"},\"iv\":\"AwMDAwMDAwMDAwMD\",\"wrapped\":\"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD\"}]}"
+    },
+    {
+      "name": "base64 without padding",
+      "expect": "malformed_sealed_template",
+      "text": "{\"schema\":\"ragbaz.mallinstans-krypterad/v1\",\"id\":\"00000000-0000-4000-8000-000000000000\",\"cipher\":\"AES-256-GCM\",\"iv\":\"AQEBAQEBAQEBAQEB\",\"ciphertext\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",\"recipients\":[{\"type\":\"passphrase\",\"kdf\":{\"name\":\"PBKDF2\",\"hash\":\"SHA-256\",\"iterations\":600000,\"salt\":\"AwMDAwMDAwMDAwMDAwMDAw==\"},\"iv\":\"AwMDAwMDAwMDAwMD\",\"wrapped\":\"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD\"}]}"
+    },
+    {
+      "name": "base64 with stray trailing bits",
+      "expect": "malformed_sealed_template",
+      "text": "{\"schema\":\"ragbaz.mallinstans-krypterad/v1\",\"id\":\"00000000-0000-4000-8000-000000000000\",\"cipher\":\"AES-256-GCM\",\"iv\":\"AQEBAQEBAQEBAQEB\",\"ciphertext\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAh==\",\"recipients\":[{\"type\":\"passphrase\",\"kdf\":{\"name\":\"PBKDF2\",\"hash\":\"SHA-256\",\"iterations\":600000,\"salt\":\"AwMDAwMDAwMDAwMDAwMDAw==\"},\"iv\":\"AwMDAwMDAwMDAwMD\",\"wrapped\":\"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD\"}]}"
+    },
+    {
+      "name": "not JSON",
+      "expect": "malformed_sealed_template",
+      "text": "mall"
+    }
+  ]
+}
