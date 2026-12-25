@@ -53,7 +53,10 @@ Description: Rebeqah: preserve work and exchange Git branches without GitHub
  cards, a local network or a phone, and reports what remains at risk.
  Static build from source commit $commit. rebsync is the olden name.
 CONTROL
-  deb="$dist/rbq_${debversion}_${debarch}.deb"
+  # apt percent-encodes ~ and + in download URLs (%7e, %2b) and the R2-backed
+  # ragbaz.cc/apt does not decode them, so the file name keeps only URL-safe
+  # characters; the Version field keeps the ~ that orders head builds.
+  deb="$dist/rbq_$(printf '%s' "$debversion" | tr '~+' '--')_${debarch}.deb"
   # A setgid or group-writable build directory must not leak into the package
   # (dpkg-deb rejects DEBIAN/ with mode 2775).
   find "$pkg" -type d -exec chmod u=rwx,go=rx,g-s {} +
