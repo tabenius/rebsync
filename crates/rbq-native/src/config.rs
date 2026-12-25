@@ -544,6 +544,19 @@ pub fn load_config_at(
     })
 }
 
+/// `[term]`: the browser operator terminal (`rbq term serve`).
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct TermConfig {
+    /// Mesh identities allowed to open a shell: `tailscale:<login>` (e.g.
+    /// `tailscale:alice@github`) or `netbird:<peer fqdn>`. Empty means nobody.
+    pub operators: Vec<String>,
+    /// Extra `Host` names the page may be loaded under (e.g. a MagicDNS name).
+    pub hostnames: Vec<String>,
+    /// Login shell; defaults to `$SHELL`, then `/bin/sh`.
+    pub shell: Option<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -643,17 +656,4 @@ mod tests {
         assert!(text.contains("paired:laptop"));
         Ok(())
     }
-}
-
-/// `[term]`: the browser operator terminal (`rbq term serve`).
-#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields, default)]
-pub struct TermConfig {
-    /// Mesh identities allowed to open a shell: `tailscale:<login>` (e.g.
-    /// `tailscale:alice@github`) or `netbird:<peer fqdn>`. Empty means nobody.
-    pub operators: Vec<String>,
-    /// Extra `Host` names the page may be loaded under (e.g. a MagicDNS name).
-    pub hostnames: Vec<String>,
-    /// Login shell; defaults to `$SHELL`, then `/bin/sh`.
-    pub shell: Option<String>,
 }

@@ -593,33 +593,6 @@ pub fn status_value(name: &str, result: Result<PublishOutcome>) -> Value {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn untrusted_paths_are_constrained() {
-        for ok in ["AGENTS.db", "index.html", "a/b.json", "snapshot.json"] {
-            assert!(validate_relative_path(ok).is_ok(), "{ok}");
-        }
-        for bad in [
-            "",
-            "/etc/passwd",
-            "../x",
-            "a/../b",
-            "./a",
-            ".hidden",
-            "sp ace",
-            "a\\b",
-        ] {
-            assert!(validate_relative_path(bad).is_err(), "{bad}");
-        }
-        assert!(manifest_key("frog", "local/x").is_ok());
-        assert!(manifest_key("other", "local/x").is_err());
-        assert!(manifest_key("agenda", "local/a/b").is_err());
-    }
-}
-
 /// Exclusive per-layer lock: publish and prune never interleave locally.
 /// (Peers are separate stores; pruning never reaches them.)
 pub fn lock(config: &Config, layer: &str) -> Result<File> {
@@ -1047,4 +1020,31 @@ pub fn fsck(storage: &dyn ObjectStorage, layers: &[&str]) -> Result<FsckReport> 
         }
     }
     Ok(report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn untrusted_paths_are_constrained() {
+        for ok in ["AGENTS.db", "index.html", "a/b.json", "snapshot.json"] {
+            assert!(validate_relative_path(ok).is_ok(), "{ok}");
+        }
+        for bad in [
+            "",
+            "/etc/passwd",
+            "../x",
+            "a/../b",
+            "./a",
+            ".hidden",
+            "sp ace",
+            "a\\b",
+        ] {
+            assert!(validate_relative_path(bad).is_err(), "{bad}");
+        }
+        assert!(manifest_key("frog", "local/x").is_ok());
+        assert!(manifest_key("other", "local/x").is_err());
+        assert!(manifest_key("agenda", "local/a/b").is_err());
+    }
 }
