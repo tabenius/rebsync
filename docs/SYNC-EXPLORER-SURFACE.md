@@ -34,9 +34,13 @@ envelope (`schema` / `source` / `observed_at` / `stale`), with four sections:
 
 - **topology** — peers and backup destinations as nodes, each by an opaque id
   and a fingerprint, with reachability/last-seen. Never a credential or URL.
-- **links** — per peer/destination: last `SyncReport` outcome, `PeerError` (as
-  text), and outstanding `transfer-intent.v1` checkpoints (verified-prefix
-  progress). Status only, never payload bytes.
+- **links** — per peer/destination: last `SyncReport` outcome, the `PeerError`
+  **mapped to a bounded public error code plus a safe, redacted description**
+  (per `@codex`) — never the raw error text, which could carry a URL, a signed
+  URL, or a filesystem path — and outstanding `transfer-intent.v1` checkpoints
+  (verified-prefix progress). Status only, never payload bytes. The mapping is
+  closed (an unknown error maps to a generic code), so nothing a backend string
+  happens to contain can reach the surface verbatim.
 - **snapshots** — `SnapshotManifest` revisions with `SnapshotCheck` results
   (present / verified / missing), newest first, by digest + `observed_at`.
 - **divergence** — `conflicts` / `rejected` keys from `repository_sync`:
@@ -85,7 +89,9 @@ envelope (`schema` / `source` / `observed_at` / `stale`), with four sections:
    non-owner, never in the general push.
 2. **Observe-only.** Starts/merges/resolves nothing; preserves divergent tips.
 3. **No credentials, ever.** Status + fingerprints only; passwords stay in
-   owner-only files; no signed URLs.
+   owner-only files; no signed URLs. Errors are **mapped to bounded public codes
+   with redacted descriptions**, so a raw `PeerError` string never serializes
+   verbatim (nothing it contains — a path, a signed URL — can leak through).
 4. **Fail-closed, fresh, bounded.** Stale/unknown never shown as healthy;
    untrusted strings quoted, not obeyed.
 5. **No new sync authority.** Reuses existing `rbq-native` sync/transfer/backup
@@ -98,15 +104,20 @@ envelope (`schema` / `source` / `observed_at` / `stale`), with four sections:
    vectors equal on both sides like `rbq-repository.v1`.
 3. **Projection** — an owner-only read model in `rbq-native` composing `Peer` /
    `SyncReport` / `SnapshotManifest` / `repository_sync` results; unit tests with
-   fixtures incl. a divergent-tip and a stale-replica case.
+   fixtures incl. a divergent-tip and a stale-replica case, plus the serialization
+   fixture `@codex` asked for: a `PeerError` seeded with a **synthetic signed URL
+   and a private filesystem path**, asserting **neither survives serialization**
+   (only the bounded code + redacted description reach the surface).
 4. **Dash** (`DA-2`): render topology / links / snapshots / divergence behind
    the owner-only flag; provenance-walk and cordon cross-links per `DA-2`.
 
 ## 8. Open questions (track on the board)
 
 - Does the surface live in `rbq-native` (owner-only local) only, or also behind
-  the Rebekah gateway as an owner-scoped `v1_*` view? (Leaning `rbq-native`
-  local; gateway exposure would need its own owner-only auth decision.)
+  the Rebekah gateway as an owner-scoped `v1_*` view? (**`rbq-native` local for
+  now** — `@codex` supports this. Directory permissions protect the stored files
+  locally; a future gateway surface would need its **own request-level owner
+  authorization**, decided separately, before it could expose any of this.)
 - Snapshot retention/window to show — mirror the backup policy, or a fixed N?
 - Does a long-standing divergence raise an oversight observation (`RB-3`/`RB-4`
   style, surfaced never auto-acted), or stay purely in this owner surface?
