@@ -8,9 +8,11 @@
 # Usage: scripts/build-cli-release.sh [DIST_DIR]
 #
 # RBQ_TARGETS     "x86_64 aarch64" (default) or a subset.
-# RBQ_DEB_VERSION package version; default the crate version. A build of an
-#                 unreleased head uses e.g. 0.1.5~git20261225.abc1234, which sorts
-#                 above 0.1.4 and below the eventual 0.1.5 release.
+# RBQ_DEB_VERSION package version; default the crate version. "head" builds an
+#                 unreleased commit as CRATE~gitYYYYMMDDHHMM.HASH (commit time,
+#                 UTC): it sorts above the previous release, below the coming
+#                 one, and in commit-time order between heads. A bare hash after
+#                 the date would not: dpkg sorts "d19eb8c" above "50c6c2c".
 # RBQ_CARGO       zigbuild (default when zig is installed) or build; plain cargo
 #                 only cross-compiles where a musl toolchain exists (x86_64 here).
 set -eu
@@ -21,6 +23,9 @@ test -z "$(git status --porcelain --untracked-files=no)" || { echo "commit first
 version=$(cargo metadata --no-deps --format-version 1 | python3 -c 'import json,sys; print([p["version"] for p in json.load(sys.stdin)["packages"] if p["name"]=="rebsync-cli"][0])')
 commit=$(git rev-parse --short HEAD)
 debversion=${RBQ_DEB_VERSION:-$version}
+if [ "$debversion" = head ]; then
+  debversion="$version~git$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y%m%d%H%M).$commit"
+fi
 targets=${RBQ_TARGETS:-x86_64 aarch64}
 cargo_cmd=${RBQ_CARGO:-$(command -v zig >/dev/null && echo zigbuild || echo build)}
 rm -rf "$dist"; mkdir -p "$dist"
