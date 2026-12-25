@@ -46,6 +46,7 @@ pub mod restic_rest;
 pub mod serve;
 pub mod status;
 pub mod sync;
+pub mod sync_explorer;
 #[cfg(all(unix, feature = "term"))]
 pub mod term;
 #[cfg(feature = "peer-transport")]
