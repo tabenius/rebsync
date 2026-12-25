@@ -321,7 +321,12 @@ mod tests {
         let first = publish(&cas, Kind::Node, id, &data)?;
         let mut binding = decode(&cas, &first)?;
         let recipe = binding.recipe.as_ref().unwrap();
-        let digest = format!("{:x}", Sha256::digest(&data));
+        // Independent SHA-256 vector for 262144 copies of 0x2a followed by 0x01.
+        let digest = "e23d2ef130e436481f60de8625afce354a8e9cd084fc25bcb27616e991dd1137";
+        let observed = read(&cas, &first, Kind::Node, id)?;
+        assert_eq!(observed.bytes(), data);
+        assert_eq!(observed.subject(), digest);
+        assert_eq!(observed.evidence(), first.sha256());
         assert_eq!(binding.payload.sha256(), digest);
         assert_ne!(recipe.sha256(), digest);
         assert_ne!(first.sha256(), recipe.sha256());
