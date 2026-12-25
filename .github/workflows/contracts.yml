@@ -10,19 +10,26 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   generated-and-component:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: wasm32-wasip2
       - run: python3 scripts/generate_contracts.py --check
       - run: cargo test --locked -p rbq-stream-wire
       - run: cargo generate-lockfile --manifest-path evaluations/wit-component/Cargo.toml
       - run: cargo build --locked --manifest-path evaluations/wit-component/Cargo.toml --target wasm32-wasip2
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "24"
       - name: Transpile the actual component and exercise its generated ABI
@@ -33,16 +40,20 @@ jobs:
           "$prefix/node_modules/.bin/jco" transpile evaluations/wit-component/target/wasm32-wasip2/debug/rbq_wit_component.wasm --name verifier -o "$prefix/generated"
           node evaluations/wit-component/tests/component.mjs "$prefix/generated/verifier.js"
           "$prefix/node_modules/.bin/tsc" --strict --noEmit contracts/generated/stream.ts
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
+          retention-days: 7
           name: rbq-wit-component
           path: evaluations/wit-component/target/wasm32-wasip2/debug/rbq_wit_component.wasm
 
   gleam-model:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: erlef/setup-beam@v1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1
         with:
           otp-version: "27"
           gleam-version: "1.18.0"
