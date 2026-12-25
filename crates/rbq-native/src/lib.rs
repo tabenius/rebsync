@@ -19,6 +19,7 @@ pub mod agenda;
 pub mod artifacts;
 pub mod binaries;
 pub mod config;
+pub mod context_host;
 #[cfg(feature = "peer-http")]
 pub mod dash_pairing;
 #[cfg(feature = "storage-object-store")]
