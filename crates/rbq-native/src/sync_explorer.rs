@@ -286,14 +286,29 @@ mod tests {
     use super::*;
 
     fn link(rejected: &[String], conflicts: usize) -> Link {
-        Link::from_status("push", "peer-1", "backup", 3, 1, rejected.is_empty(), conflicts, rejected)
+        Link::from_status(
+            "push",
+            "peer-1",
+            "backup",
+            3,
+            1,
+            rejected.is_empty(),
+            conflicts,
+            rejected,
+        )
     }
 
     #[test]
     fn classify_maps_auth_timeout_unreachable_integrity_conflict_and_default() {
         assert_eq!(classify_error("HTTP 401 Unauthorized").code, "auth");
-        assert_eq!(classify_error("permission denied for /srv/key").code, "auth");
-        assert_eq!(classify_error("operation timed out after 30s").code, "timeout");
+        assert_eq!(
+            classify_error("permission denied for /srv/key").code,
+            "auth"
+        );
+        assert_eq!(
+            classify_error("operation timed out after 30s").code,
+            "timeout"
+        );
         assert_eq!(classify_error("connection refused").code, "unreachable");
         assert_eq!(classify_error("dns lookup failed").code, "unreachable");
         assert_eq!(classify_error("sha256 digest mismatch").code, "integrity");
@@ -319,7 +334,10 @@ mod tests {
         )
         .unwrap();
         let json = serde_json::to_string(&view).unwrap();
-        assert!(!json.contains("X-Amz-Signature"), "signed URL leaked: {json}");
+        assert!(
+            !json.contains("X-Amz-Signature"),
+            "signed URL leaked: {json}"
+        );
         assert!(!json.contains("deadbeefSECRET"), "token leaked: {json}");
         assert!(!json.contains("/home/owner"), "private path leaked: {json}");
         assert!(!json.contains("bucket.example.com"), "host leaked: {json}");
