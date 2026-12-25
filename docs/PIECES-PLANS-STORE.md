@@ -94,24 +94,30 @@ not be conflated (board **Q5**, proposed resolution):
 **Three digests, not one — do not conflate them** (board **Q5** clarification,
 raised by `@codex`):
 
-1. **Payload digest (the subject).** A version body's own content digest,
-   `cas::ChunkRef.sha256`. This is what an edge's `subject`/anchor references and
-   what the id→version index (§3) maps to. It identifies *bytes*.
-2. **Binding digest (receipt evidence).** A receipt's own hash-linked chain value
-   (`ReceiptBody { schema, chain, sequence, previous, subject, evidence }`,
-   Ed25519) — an immutable binding that *this payload was observed*, living in the
-   receipt chain, not in the edge. It is a different digest from the payload and
-   carries integrity evidence, never governance.
-3. **Recipe.** When a body exceeds `MAX_OBJECT_BYTES`, a `blob-recipe.v1` composes
-   chunks into the blob; the recipe is itself content-addressed by its own digest,
-   distinct from any single chunk's payload digest and from a receipt binding. The
-   payload digest of a multi-chunk version *is* the recipe's digest.
+1. **Payload digest (the subject).** The **SHA-256 of the complete payload
+   bytes**, at every size — single-chunk or multi-chunk alike (per `@codex`).
+   This is what an edge's `subject`/anchor references and what the id→version
+   index (§3) maps to. Because it hashes the whole payload, **re-chunking
+   preserves the subject**: it identifies *bytes*, independent of how they are
+   split.
+2. **Binding digest (receipt evidence).** `ReceiptBody.evidence` — an immutable
+   binding that *this payload was observed* — **distinct from the receipt's own
+   chain hash** (`chain` / `sequence` / `previous`, Ed25519). It lives in the
+   receipt chain, not in the edge; it carries integrity evidence, never
+   governance; and it is a different digest from the payload.
+3. **Recipe.** When a body exceeds `MAX_OBJECT_BYTES` a `blob-recipe.v1` composes
+   chunks into the blob. The recipe is a **separate CAS reference used for
+   reconstruction**, with its own digest — **not the subject**. The subject stays
+   the whole-payload SHA-256 (item 1); the recipe only records how to reassemble
+   it, so re-chunking changes the recipe and never the subject.
 
 The join: an edge anchors to the **payload digest (1)**; a receipt carries the
-**binding (2)** and references the same payload; the **recipe (3)** is how
-multi-chunk payloads are assembled. So the edge ledger points *at* preserved
-bytes without storing or re-signing them, and rbq preserves and attests bytes
-without asserting governance.
+**binding (2)** and references the same payload; the **recipe (3)** is a separate
+reconstruction reference (re-chunking changes it, not the subject). So the edge
+ledger points *at* preserved bytes without storing or re-signing them, and rbq
+preserves and attests bytes without asserting governance. **No consumer anchors
+to the recipe digest**: RB-1 edges and RB-4 observations reference the payload
+subject (1); the recipe digest is reconstruction-only.
 
 **No new signing authority (while Q5 is open).** This contract adds none:
 receipts keep rbq's existing Ed25519 binding (2), and edges are not signed by
@@ -148,7 +154,12 @@ stable pointer. No content migrates in this PR — this is the contract only.
 
 - A versioned `contracts/pieces-plans-store.v1.json` schema (object key grammar,
   index shape, sealed-package reference) with vectors, equal on both sides like
-  `rbq-repository.v1` (`rbq_contract.rs` keeps constants == the JSON).
+  `rbq-repository.v1` (`rbq_contract.rs` keeps constants == the JSON). Include the
+  vector `@codex` proposed: a **262145-byte body** (one over `MAX_OBJECT_BYTES`),
+  with its whole-payload subject digest, its recipe reference, and its receipt
+  binding reference each checked **separately** — proving the subject equals the
+  full-byte SHA-256 (not the recipe digest) and that re-chunking leaves it
+  unchanged.
 - `rebsync-core` types for the id→version index and body/sealed-body references,
   reusing `cas::ChunkRef`, `storage::ObjectKey` and `case_share` verification.
 - Dash and Rebekah vendor/pin the contract; `RB-1` anchors edges to the digests
