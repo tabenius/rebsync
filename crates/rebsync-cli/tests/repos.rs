@@ -637,3 +637,86 @@ fn model_api_sources_resolve_checkouts_without_a_frog_process() {
     );
     assert_eq!(log.lock().unwrap().len(), 1);
 }
+
+#[test]
+fn summarizes_github_branches_against_the_local_checkout() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    // A bare repository stands in for github.com/fleet/demo via --github-url.
+    let upstream = root.join("hub/fleet/demo.git");
+    fs::create_dir_all(&upstream).unwrap();
+    git(&upstream, &["init", "-q", "--bare", "-b", "main"]);
+    let work = root.join("src/demo");
+    fs::create_dir_all(&work).unwrap();
+    git(&work, &["init", "-q", "-b", "main"]);
+    fs::write(work.join("a"), "a").unwrap();
+    git(&work, &["add", "a"]);
+    git(&work, &["commit", "-q", "-m", "first"]);
+    git(
+        &work,
+        &[
+            "push",
+            "-q",
+            upstream.to_str().unwrap(),
+            "main",
+            "main:only-upstream",
+        ],
+    );
+    git(
+        &work,
+        &[
+            "remote",
+            "add",
+            "origin",
+            "https://github.com/fleet/demo.git",
+        ],
+    );
+    fs::write(work.join("b"), "b").unwrap();
+    git(&work, &["add", "b"]);
+    git(&work, &["commit", "-q", "-m", "second, not pushed"]);
+    git(&work, &["branch", "local-work"]);
+
+    let hub = format!("file://{}", root.join("hub").display());
+    let src = format!("dir:{}", root.join("src").display());
+    let (code, report) = rbq_raw(
+        root,
+        &[
+            "--source",
+            &src,
+            "upstream",
+            "--no-forge",
+            "--github-url",
+            &hub,
+            "--github-credential-helper",
+            "",
+            "--commits",
+            "2",
+        ],
+    );
+    assert_eq!(
+        code, 2,
+        "local commits ahead of GitHub need attention: {report}"
+    );
+    assert_eq!(report["schema"], "rbq.repos-upstream.v1");
+    let repo = &report["repos"][0];
+    assert_eq!(repo["status"], "ok");
+    assert_eq!(repo["default_branch"], "main");
+    let branch = |name: &str| {
+        repo["branches"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|b| b["name"] == name)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(branch("main")["local_ahead"], 1);
+    assert_eq!(branch("main")["local_behind"], 0);
+    assert_eq!(branch("local-work")["state"], "local-only");
+    assert!(branch("only-upstream")["local"].is_null());
+    assert_eq!(repo["recent"][0]["subject"], "first");
+    assert!(
+        repo["forge"].is_null(),
+        "--no-forge must not contact a forge"
+    );
+}

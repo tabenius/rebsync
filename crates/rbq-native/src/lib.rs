@@ -12,6 +12,7 @@ pub mod repos;
 pub mod storage;
 #[cfg(feature = "unit-core")]
 pub mod unit;
+pub mod upstream;
 pub mod wire;
 
 pub mod agenda;
