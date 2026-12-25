@@ -8,6 +8,7 @@ use std::{
 mod artifacts_cli;
 mod ci_outputs_cli;
 mod completions;
+mod context_cli;
 mod dash_cli;
 mod repos_cli;
 mod repository_cli;
@@ -149,6 +150,8 @@ enum CompletionAction {
 }
 #[derive(Subcommand)]
 enum Action {
+    /// Resolve local repository and CI context; no dispatch or authority grant.
+    Context(context_cli::ContextArgs),
     /// Discover local Git repositories (Frog, directories) and pull their current branches.
     #[command(alias = "repos")]
     Repo(repos_cli::RepoArgs),
@@ -3060,6 +3063,14 @@ fn entry() -> Result<i32> {
     if let Some(Action::Repo(args)) = &cli.command {
         return repos_cli::run(args, cli.json, cli.dry_run);
     }
+    if let Some(Action::Context(args)) = &cli.command {
+        let config = load_config(ConfigOverrides {
+            rbq_home: cli.home.clone(),
+            config: cli.common.config.clone(),
+            ..ConfigOverrides::default()
+        })?;
+        return context_cli::run(args, cli.json, cli.dry_run, cli.verbose, &config);
+    }
     if let Some(Action::Artifacts(args)) = &cli.command {
         return artifacts_cli::run(args);
     }
@@ -3135,6 +3146,7 @@ fn entry() -> Result<i32> {
             unreachable!("repository actions return before config loading")
         }
         Some(Action::Repo(_)) => unreachable!("repo actions return before config loading"),
+        Some(Action::Context(_)) => unreachable!("context returns before config loading"),
         Some(Action::Artifacts(_)) => unreachable!("artifact actions return before config loading"),
         Some(Action::Dash(_)) => unreachable!("dash actions return before config loading"),
         Some(Action::Config { .. }) => {

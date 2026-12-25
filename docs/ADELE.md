@@ -440,6 +440,69 @@ on: (ci event: #failed) do: [ :build |
          owner: #rebsync ].
 ```
 
+## Appendix: Reading Smalltalk in ten minutes (for Adele)
+
+This is the key to the examples above. Adele borrows Smalltalk’s message form, not its whole world.
+
+### The one rule
+Everything is a **message**: a receiver, a selector, arguments. No keywords, no reserved words, no `if`/`while`/`return` statements built into syntax. Control flow is messages sent to booleans/blocks.
+
+Read aloud: “receiver — selector with arguments”.
+
+### Three message shapes
+| Shape | Written | Reads |
+|---|---|---|
+| unary | `draft path` | “draft, give me your path” |
+| binary | `'a' , 'b'` | “a, concatenate b” |
+| keyword | `pieces publish: html share: #short` | “pieces, publish html share short …” (one message; selector is `publish:share:`) |
+
+### Precedence (important)
+Unary binds tightest, then binary, then keyword. Within the same level: **left to right** (no arithmetic precedence). Example:
+```smalltalk
+2 + 3 squared      "11  (squared binds to 3)"
+2 + 3 * 4          "20  ((2+3)*4), not 14"
+ci build: git head as: #akka
+"one keyword message build:as: with args (git head) and #akka"
+```
+If you meant “as: sent to head”, write `(git head as: #akka)`.
+
+### Notation
+```smalltalk
+x := 5.              ":= assign; = equality; == identity"
+'text'               "string; '' to escape a quote"
+#sci-tufte           "symbol (interned name)"
+{ 1. 2. 3 }          "array built by evaluating each"
+[ :x | x * 2 ]       "block; run with value:"
+Transcript show: 'hi'; cr.   "cascade with ;"
+```
+Last expression’s value is the script’s answer (no `return`).
+
+### Control flow is messages
+```smalltalk
+x > 0 ifTrue: [ ... ] ifFalse: [ ... ]
+[i <= n] whileTrue: [ i := i + 1 ]
+[ risky ] on: Refused do: [ :why | ... ]
+[ work ] ensure: [ cleanup ]
+```
+
+### How to read the earlier example
+```smalltalk
+draft := file: 'Draft.md'.
+html  := draft render: #sci-tufte.
+html path.
+html receipt sha256.
+```
+- Line 1: assign to `draft` the result of message `file:` with `'Draft.md'` (receiver implicit = script folder in Adele). “The file Draft.md here.”
+- Line 2: send `render:` to `draft` with symbol `#sci-tufte`. Store artifact in `html`.
+- Line 3: unary `path` on `html`.
+- Line 4: unary chain `(html receipt) sha256` — receipt’s digest (last value is the answer).
+
+### Adele departures (so you don’t get surprised)
+1. Receiverless keywords like `file: ...` are an Adele convenience (implicit workspace); real Smalltalk needs a receiver.
+2. `it` means “previous statement’s answer” (REPL habit), not core Smalltalk.
+3. Literals `3h`, `@2026-12-03T09:00Z`, `~/...` are Adele; in Smalltalk you’d use constructors like `Duration hours: 3`.
+4. Named failures `Refused`, `Denied`, ... are Adele’s vocabulary layered on Smalltalk’s `on:do:`/`ensure:`.
+
 ## Grammar, in full
 
 ```ebnf

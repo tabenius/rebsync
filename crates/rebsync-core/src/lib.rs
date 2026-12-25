@@ -9,6 +9,7 @@ pub mod blob;
 pub mod cas;
 pub mod case_share;
 pub mod ci_outputs;
+pub mod context;
 pub mod credentials;
 pub mod evacuation;
 pub mod gift;
