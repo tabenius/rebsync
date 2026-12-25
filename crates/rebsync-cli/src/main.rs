@@ -3031,7 +3031,7 @@ fn entry() -> Result<i32> {
         let Some(shell) = shell else {
             bail!("rbq completions needs a shell, or use 'rbq completions install bash|fish'");
         };
-        let mut script = Vec::new();
+        let mut script = format!("{}\n", completions::MARKER).into_bytes();
         clap_complete::generate(*shell, &mut Cli::command(), "rbq", &mut script);
         match io::stdout().write_all(&script) {
             Ok(()) => {}
