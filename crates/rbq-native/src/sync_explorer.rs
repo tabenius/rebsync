@@ -109,14 +109,43 @@ pub struct Node {
     pub reachable: Option<bool>,
 }
 
+/// True when a value is a plain opaque token — no URL scheme, userinfo/credential
+/// marker, whitespace or control character — so it is safe to surface (M3).
+fn is_opaque(value: &str) -> bool {
+    !value.contains("://")
+        && !value.contains('@')
+        && !value.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
+/// A key fingerprint: hex digits and colons only (e.g. a public-key hash).
+fn is_fingerprint(value: &str) -> bool {
+    !value.is_empty() && value.chars().all(|c| c.is_ascii_hexdigit() || c == ':')
+}
+
 impl Node {
-    pub fn new(id: &str, kind: &str, fingerprint: Option<&str>, reachable: Option<bool>) -> Self {
-        Node {
+    /// A topology node, or `None` when its `id`/`kind` is not an opaque token:
+    /// a URL or credential is never surfaced as a node identity (M3). A
+    /// `fingerprint` that is not a clean key fingerprint is dropped to `None`
+    /// rather than surfaced, so a signed URL or path in that slot cannot leak.
+    pub fn new(
+        id: &str,
+        kind: &str,
+        fingerprint: Option<&str>,
+        reachable: Option<bool>,
+    ) -> Option<Self> {
+        if !is_opaque(id) || !is_opaque(kind) {
+            return None;
+        }
+        let fingerprint = match fingerprint {
+            Some(f) if is_fingerprint(f) => Some(clip(f, MAX_FIELD)),
+            _ => None,
+        };
+        Some(Node {
             id: clip(id, MAX_FIELD),
             kind: clip(kind, MAX_FIELD),
-            fingerprint: fingerprint.map(|f| clip(f, MAX_FIELD)),
+            fingerprint,
             reachable,
-        }
+        })
     }
 }
 
@@ -391,5 +420,18 @@ mod tests {
     fn errors_per_link_are_bounded() {
         let rejected: Vec<String> = (0..100).map(|i| format!("error {i}")).collect();
         assert_eq!(link(&rejected, 0).errors.len(), MAX_ERRORS_PER_LINK);
+    }
+
+    #[test]
+    fn node_rejects_url_or_credential_identities() {
+        // M3: a URL or credential is never surfaced as a node identity.
+        assert!(Node::new("https://evil.example/x", "peer", None, None).is_none());
+        assert!(Node::new("user@host", "peer", None, None).is_none());
+        assert!(Node::new("peer-1", "back up", None, None).is_none()); // whitespace
+        let n = Node::new("peer-1", "peer", Some("ab:cd:ef"), Some(true)).unwrap();
+        assert_eq!(n.fingerprint.as_deref(), Some("ab:cd:ef"));
+        // A signed URL / credential in the fingerprint slot is dropped, not surfaced.
+        let n2 = Node::new("peer-1", "peer", Some("https://x/key?sig=SECRET"), None).unwrap();
+        assert_eq!(n2.fingerprint, None);
     }
 }
