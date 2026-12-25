@@ -308,6 +308,37 @@ mod tests {
     const OTHER: &str = "1123456789abcdef0123456789abcdef";
 
     #[test]
+    fn recipe_boundary_and_substitution() -> Result<()> {
+        let store = MemoryObjectStorage::new();
+        let cas = Cas::new(&store, DOMAIN)?;
+        let id = "piece:abcd";
+        let mut data = vec![42; MAX_OBJECT_BYTES];
+        let direct = publish(&cas, Kind::Node, id, &data)?;
+        assert!(decode(&cas, &direct)?.recipe.is_none());
+        assert_eq!(read(&cas, &direct, Kind::Node, id)?.bytes(), data);
+
+        data.push(1);
+        let first = publish(&cas, Kind::Node, id, &data)?;
+        let mut binding = decode(&cas, &first)?;
+        let recipe = binding.recipe.as_ref().unwrap();
+        let digest = format!("{:x}", Sha256::digest(&data));
+        assert_eq!(binding.payload.sha256(), digest);
+        assert_ne!(recipe.sha256(), digest);
+        assert_ne!(first.sha256(), recipe.sha256());
+        assert_ne!(first.sha256(), digest);
+
+        // A valid recipe of equal size sharing the first chunk still belongs
+        // to another revision. An internally consistent pin cannot excuse it.
+        data[MAX_OBJECT_BYTES] = 2;
+        let second = publish(&cas, Kind::Node, id, &data)?;
+        binding.recipe = decode(&cas, &second)?.recipe;
+        let swapped = cas.put(&serde_json::to_vec(&binding)?)?.reference;
+        assert!(read(&cas, &swapped, Kind::Node, id).is_err());
+        assert_eq!(read(&cas, &second, Kind::Node, id)?.bytes(), data);
+        Ok(())
+    }
+
+    #[test]
     fn recipe_branches_and_partial_inventory() -> Result<()> {
         let store = MemoryObjectStorage::new();
         let cas = Cas::new(&store, DOMAIN)?;
