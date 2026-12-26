@@ -360,7 +360,8 @@ impl ObjectStorage for CasStorage<'_> {
     fn capabilities(&self) -> StorageCapabilities {
         StorageCapabilities {
             atomic_create_if_absent: true,
-            owner_only_permissions: cfg!(unix),
+            // Existing repository directories and ancestors are not yet verified.
+            owner_only_permissions: false,
             durable_publication: false,
             range_reads: true,
             raw_prefix_listing: true,
