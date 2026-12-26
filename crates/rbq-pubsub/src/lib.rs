@@ -472,7 +472,7 @@ impl PubSub {
     pub fn publish_batch(&self, topic: &str, drafts: Vec<(String, Value)>) -> Result<Vec<String>> {
         ensure!(self.writable, "observe-only repository");
         ensure!(!drafts.is_empty(), "empty batch");
-        loop {
+        for _ in 0..16 {
             let mut s = self.snapshot(topic)?;
             ensure!(
                 s.missing.is_empty() && s.ordered.len() == s.entries.len(),
@@ -535,6 +535,7 @@ impl PubSub {
                 return Ok(batch.iter().map(|e| e.digest.clone()).collect());
             }
         }
+        bail!("repository contention; retry publication")
     }
     /// Validated union, including incomplete entries. Replication wakes local tails.
     pub fn ingest(&self, segment: &Segment) -> Result<()> {
@@ -545,7 +546,7 @@ impl PubSub {
         let bytes = segment.bytes()?;
         ensure!(bytes.len() <= OBJECT_LIMIT, "object limit");
         let key = format!("{}segments/{}", topic_prefix(topic)?, segment.digest);
-        loop {
+        for _ in 0..16 {
             let mut s = self.snapshot(topic)?;
             if entries.iter().all(|e| s.entries.contains_key(&e.digest)) {
                 return Ok(());
@@ -562,6 +563,7 @@ impl PubSub {
                 return Ok(());
             }
         }
+        bail!("repository contention; retry ingestion")
     }
     /// JSON+identity interoperability entry point; no new entry identity is introduced.
     pub fn ingest_json(&self, bytes: &[u8]) -> Result<()> {
