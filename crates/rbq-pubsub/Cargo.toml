@@ -1,0 +1,16 @@
+[package]
+name = "rbq-pubsub"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+ciborium.workspace = true
+zstd.workspace = true
+flate2.workspace = true
+chrono.workspace = true
+rebsync-core.workspace = true
