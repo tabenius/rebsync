@@ -131,3 +131,10 @@ cursor resume, deterministic concurrent replay, local/replication wakeups, 32
 concurrent same-author writes across handles, canonical Python vectors, malformed
 CBOR, clocks/sequences, token redaction, observe-only refusal, unreachable stores,
 gzip/JSON interop and decompression bounds. No test uses the network.
+
+Final verification on 2026-12-26: `cargo build -p rbq-pubsub --locked` passed;
+`cargo test -p rbq-pubsub --locked` passed (14 unit tests, 0 failures; 0 doctests);
+`cargo clippy -p rbq-pubsub --locked --all-targets -- -D warnings` passed;
+`cargo fmt -p rbq-pubsub -- --check` passed. Additional regressions cover a late
+concurrent branch after cursor resume and direct repository replication waking
+an observe-only subscriber without calling `PubSub::ingest`.

@@ -299,3 +299,48 @@ fn python_stdlib_vector() {
         vector["payload_sha256"].as_str().unwrap()
     );
 }
+
+#[test]
+fn cursor_resume_delivers_late_concurrent_history() {
+    let a = bus('a');
+    let b = bus('b');
+    for _ in 0..3 {
+        a.publish(TOPIC, "comment.add", json!({})).unwrap();
+    }
+    let mut sub = a.subscribe(TOPIC, None).unwrap();
+    for _ in 0..3 {
+        sub.next_timeout(Duration::ZERO).unwrap().unwrap();
+    }
+    let cursor = sub.cursor();
+    b.publish(TOPIC, "comment.add", json!({"synthetic": "late branch"}))
+        .unwrap();
+    let late = take(&b);
+    send(&a, &late);
+    let mut resumed = a.subscribe(TOPIC, Some(cursor)).unwrap();
+    assert_eq!(
+        resumed.next_timeout(Duration::ZERO).unwrap(),
+        Some(late[0].clone())
+    );
+    assert!(resumed.next_timeout(Duration::ZERO).unwrap().is_none());
+}
+
+#[test]
+fn external_repository_append_wakes_subscriber() {
+    let source = bus('a');
+    source.publish(TOPIC, "comment.add", json!({})).unwrap();
+    let expected = take(&source).remove(0);
+    let segment = Segment::encode(std::slice::from_ref(&expected)).unwrap();
+    let repo = Arc::new(MemoryRepository::default());
+    let target = Arc::new(PubSub::new(repo.clone(), "replica:bbbbbbbbbbbbbbbb", true).unwrap());
+    let mut sub = target.subscribe(TOPIC, None).unwrap();
+    let waiter = std::thread::spawn(move || sub.next_timeout(Duration::from_secs(3)).unwrap());
+    // Synthetic WS2 adapter: append directly, without calling PubSub::ingest.
+    let key = format!(
+        "{}segments/{}",
+        topic_prefix(TOPIC).unwrap(),
+        segment.digest
+    );
+    assert!(repo.append(0, &[(key, segment.bytes().unwrap())]).unwrap());
+    assert_eq!(waiter.join().unwrap(), Some(expected));
+    assert!(target.last_good_at().is_some());
+}
