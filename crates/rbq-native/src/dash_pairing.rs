@@ -319,6 +319,9 @@ pub enum ConnectorAction {
     Results,
     /// A bounded Hypomnema recovery bundle, not a generic object write.
     HypomnemaPush,
+    /// A sealed session-history envelope (rebekah.sealed-history.v1): ciphertext
+    /// for a pinned recipient key, which Dash stores and can never open.
+    History,
 }
 
 /// The closed set of paths a connector credential may ever reach. A Hypomnema
@@ -329,6 +332,7 @@ fn connector_path(id: &str, action: ConnectorAction) -> (&'static str, String) {
         ConnectorAction::Push => ("POST", format!("/api/rbq/{id}/connector/push")),
         ConnectorAction::Results => ("POST", format!("/api/rbq/{id}/connector/results")),
         ConnectorAction::HypomnemaPush => ("POST", format!("/api/rbq/{id}/hypomnema/push")),
+        ConnectorAction::History => ("POST", format!("/api/rbq/{id}/connector/history")),
     }
 }
 
@@ -805,6 +809,10 @@ mod tests {
         assert_eq!(
             connector_path(id, ConnectorAction::HypomnemaPush),
             ("POST", format!("/api/rbq/{id}/hypomnema/push"))
+        );
+        assert_eq!(
+            connector_path(id, ConnectorAction::History),
+            ("POST", format!("/api/rbq/{id}/connector/history"))
         );
     }
 

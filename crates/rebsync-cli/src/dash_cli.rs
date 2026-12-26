@@ -53,6 +53,8 @@ enum ConnectorActionArg {
     Results,
     /// Send a bounded Hypomnema bundle envelope from stdin.
     HypomnemaPush,
+    /// Send one sealed session-history envelope from stdin.
+    History,
 }
 
 #[derive(Subcommand)]
@@ -209,6 +211,7 @@ pub fn run(args: &DashArgs) -> Result<i32> {
                 ConnectorActionArg::Push => ConnectorAction::Push,
                 ConnectorActionArg::Results => ConnectorAction::Results,
                 ConnectorActionArg::HypomnemaPush => ConnectorAction::HypomnemaPush,
+                ConnectorActionArg::History => ConnectorAction::History,
             };
             let body = if matches!(action, ConnectorActionArg::Pending) {
                 None
