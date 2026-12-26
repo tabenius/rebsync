@@ -240,10 +240,13 @@ impl Segment {
         );
         let reader: Box<dyn Read> = match self.encoding.as_str() {
             "identity" => Box::new(self.data.as_slice()),
-            "zstd" => Box::new(
-                zstd::stream::read::Decoder::new(self.data.as_slice())
-                    .map_err(|_| anyhow::anyhow!("invalid compression"))?,
-            ),
+            "zstd" => {
+                let mut decoder = zstd::stream::read::Decoder::new(self.data.as_slice())
+                    .map_err(|_| anyhow::anyhow!("invalid compression"))?;
+                decoder.window_log_max(23)
+                    .map_err(|_| anyhow::anyhow!("invalid compression window"))?;
+                Box::new(decoder)
+            },
             "gzip" => Box::new(flate2::read::MultiGzDecoder::new(self.data.as_slice())),
             _ => bail!("unknown encoding"),
         };
