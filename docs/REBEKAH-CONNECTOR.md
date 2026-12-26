@@ -28,7 +28,13 @@ rbq dash connector --credential KEY_ID --instance INSTANCE_ID pending
 rbq dash connector --credential KEY_ID --instance INSTANCE_ID push < envelope.json
 rbq dash connector --credential KEY_ID --instance INSTANCE_ID results < results.json
 rbq dash connector --credential KEY_ID --instance INSTANCE_ID hypomnema-push < bundle.json
+rbq dash connector --credential KEY_ID --instance INSTANCE_ID history < sealed-history.json
 ```
+
+`history` posts one `rebekah.sealed-history.v1` envelope (ciphertext sealed to a
+pinned recipient key; Dash stores it and cannot open it) to
+`/api/rbq/{id}/connector/history`, so a paired gateway needs no `rbkp_` push key
+for sealed session history.
 
 The last operation posts a bounded Hypomnema recovery bundle, not an RBQ object
 write. A friendlier producer-side form verifies the reviewed gzip with the
@@ -56,6 +62,6 @@ grant. If a different instance's grant is selected, the server refuses it.
 Output is `{status, body, retry_after}` protocol data. Callers must check status;
 HTTP refusal is not success merely because JSON was returned. A 401 durably
 disables the credential locally. Requests are bounded to512KiB, responses to64KiB;
-only pending/push/results and the distinct Hypomnema push path are allowed, with verified TLS and no redirects.
+only pending/push/results/history and the distinct Hypomnema push path are allowed, with verified TLS and no redirects.
 No credential appears in argv or normal output. This is not a generic HTTP or
 secret-export command.
