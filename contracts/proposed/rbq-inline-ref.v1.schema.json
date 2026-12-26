@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rbq.inline-ref.v1",
+  "title": "Immutable inline reference; canonical JSON bytes are the object identity",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "source",
+    "target",
+    "target_id"
+  ],
+  "properties": {
+    "schema": {
+      "const": "rbq.inline-ref.v1"
+    },
+    "source": {
+      "$ref": "#/$defs/chunk"
+    },
+    "target": {
+      "$ref": "#/$defs/chunk"
+    },
+    "target_id": {
+      "type": "string",
+      "pattern": "^((piece|draft):[0-9a-f]{1,128}|att:[0-9a-f]{1,117})$"
+    }
+  },
+  "$defs": {
+    "chunk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "domain",
+        "sha256",
+        "size"
+      ],
+      "properties": {
+        "domain": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 67108864
+        }
+      }
+    }
+  }
+}
