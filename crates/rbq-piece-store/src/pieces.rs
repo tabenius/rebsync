@@ -169,7 +169,7 @@ impl<'a> PieceStore<'a> {
         let storage = CasStorage(self.repository);
         let cas = Cas::new(&storage, &self.domain).map_err(|_| Error::Invalid)?;
         piece_store::rebuild(&cas, &pins, true, Kind::Node, &Self::logical_id(id)?)
-            .map_err(|_| Error::Corrupt)
+            .map_err(core_error)
     }
     /// Immutable reference from a pinned source revision to a pinned target.
     /// Missing targets remain recorded, and check_inline_refs reports them.

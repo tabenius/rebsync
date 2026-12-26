@@ -149,7 +149,7 @@ impl LocalRepository {
             "zstd" => {
                 let mut decoder =
                     zstd::stream::read::Decoder::new(payload).map_err(|_| Error::Corrupt)?;
-                decoder.window_log_max(20).map_err(|_| Error::Corrupt)?;
+                decoder.window_log_max(23).map_err(|_| Error::Corrupt)?;
                 let mut out = Vec::new();
                 decoder
                     .take(rbq_contract::MAX_OBJECT_BYTES as u64 + 1)

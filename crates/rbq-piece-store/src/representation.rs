@@ -146,7 +146,7 @@ pub fn decompress(bytes: &[u8], encoding: Encoding) -> Result<Vec<u8>> {
         Encoding::Zstd => {
             let mut decoder =
                 zstd::stream::read::Decoder::new(bytes).map_err(|_| Error::Corrupt)?;
-            decoder.window_log_max(20).map_err(|_| Error::Corrupt)?;
+            decoder.window_log_max(23).map_err(|_| Error::Corrupt)?;
             Box::new(decoder)
         }
     };
