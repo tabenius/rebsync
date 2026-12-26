@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/rebsync-core", "crates/rbq-native", "crates/rebsync-cli", "crates/rbq-stream-wire"]
+members = ["crates/rebsync-core", "crates/rbq-native", "crates/rebsync-cli", "crates/rbq-stream-wire", "crates/rbq-chain"]
 exclude = ["apps/rebsync-app/src-tauri", "apps/rebsync-app/logic-tests", "vendor/tiny_http"]
 resolver = "2"
 
@@ -17,6 +17,9 @@ tempfile = "3"
 base64 = "0.22"
 flate2 = "1"
 sha2 = "0.10"
+zstd = "0.13"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+rebsync-core = { path = "crates/rebsync-core" }
 
 [profile.release]
 # Release binaries are archived for re-fetch; debug symbols dominate their size.
