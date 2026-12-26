@@ -151,10 +151,10 @@ fn ls_remote(cmd: &mut Command, url: &str, timeout: u64) -> Result<Refs> {
             if let Some((target, "HEAD")) = target.split_once('\t') {
                 refs.head = target.strip_prefix("refs/heads/").map(str::to_string);
             }
-        } else if let Some((sha, name)) = line.split_once('\t') {
-            if let Some(branch) = name.strip_prefix("refs/heads/") {
-                refs.heads.insert(branch.to_string(), sha.to_string());
-            }
+        } else if let Some((sha, name)) = line.split_once('\t')
+            && let Some(branch) = name.strip_prefix("refs/heads/")
+        {
+            refs.heads.insert(branch.to_string(), sha.to_string());
         }
     }
     Ok(refs)
@@ -423,7 +423,7 @@ pub fn summarize_all(checkouts: Vec<Checkout>, up: &Upstreams) -> Result<Vec<Rep
     let mut seen = BTreeSet::new();
     let checkouts: Vec<Checkout> = checkouts
         .into_iter()
-        .filter(|c| c.path.as_ref().map_or(true, |p| seen.insert(p.clone())))
+        .filter(|c| c.path.as_ref().is_none_or(|p| seen.insert(p.clone())))
         .collect();
     let jobs = up.jobs.max(1);
     let mut slots: Vec<Option<Report>> = (0..checkouts.len()).map(|_| None).collect();
