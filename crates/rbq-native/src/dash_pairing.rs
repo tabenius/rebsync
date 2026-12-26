@@ -348,6 +348,7 @@ pub fn connector_request(
     instance_id: &str,
     action: ConnectorAction,
     body: Option<serde_json::Value>,
+    gzip: bool,
 ) -> Result<ConnectorResponse> {
     let expected = Dash::new(expected_dash)?;
     ensure!(
@@ -430,6 +431,11 @@ pub fn connector_request(
         .set("Accept", "application/json")
         .set("X-Rebekah-Instance-Id", instance_id);
     let response = match payload {
+        // The limit above is on the JSON; Dash caps the decompressed bytes too.
+        Some(bytes) if gzip => request
+            .set("Content-Type", "application/json")
+            .set("Content-Encoding", "gzip")
+            .send_bytes(&gzip_bytes(&bytes)?),
         Some(bytes) => request
             .set("Content-Type", "application/json")
             .send_bytes(&bytes),
@@ -461,6 +467,14 @@ pub fn connector_request(
         body,
         retry_after,
     })
+}
+
+/// Gzip a connector body (Content-Encoding: gzip).
+fn gzip_bytes(bytes: &[u8]) -> Result<Vec<u8>> {
+    use std::io::Write;
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    encoder.write_all(bytes)?;
+    Ok(encoder.finish()?)
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -786,6 +800,19 @@ pub fn open_store(dir: &Path) -> Result<FileStore> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gzip_bodies_round_trip() {
+        use std::io::Read;
+        let body = br#"{"schema":"rebekah.dash-push.v1","views":{}}"#.repeat(200);
+        let packed = gzip_bytes(&body).unwrap();
+        assert!(packed.len() * 5 < body.len(), "repetitive JSON compresses");
+        let mut out = Vec::new();
+        flate2::read::GzDecoder::new(&packed[..])
+            .read_to_end(&mut out)
+            .unwrap();
+        assert_eq!(out, body);
+    }
 
     #[test]
     fn connector_paths_are_closed_and_hypomnema_is_not_an_object_write() {
