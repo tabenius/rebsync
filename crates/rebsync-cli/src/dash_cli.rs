@@ -67,6 +67,10 @@ enum DashAction {
         instance: String,
         #[arg(long, env = "RBQ_DASH", default_value = "https://dash.ragbaz.cc")]
         dash: String,
+        /// Gzip the push body. Only for a Dash that advertised
+        /// accept_encoding: ["gzip"]; the size limit applies before compression.
+        #[arg(long)]
+        gzip: bool,
         #[arg(value_enum)]
         action: ConnectorActionArg,
     },
@@ -200,6 +204,7 @@ pub fn run(args: &DashArgs) -> Result<i32> {
             credential,
             instance,
             dash,
+            gzip,
             action,
         } => {
             use pairing::ConnectorAction;
@@ -227,7 +232,13 @@ pub fn run(args: &DashArgs) -> Result<i32> {
                 )
             };
             print(serde_json::to_value(pairing::connector_request(
-                &store, credential, dash, instance, operation, body,
+                &store,
+                credential,
+                dash,
+                instance,
+                operation,
+                body,
+                *gzip && matches!(action, ConnectorActionArg::Push),
             )?)?)?;
             Ok(0)
         }

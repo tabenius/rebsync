@@ -1339,6 +1339,7 @@ fn hypomnema_push_dash(
         instance,
         ConnectorAction::HypomnemaPush,
         Some(payload),
+        false,
     )?;
     ensure!(
         (200..300).contains(&response.status),
