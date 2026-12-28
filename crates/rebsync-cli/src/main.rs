@@ -10,6 +10,8 @@ mod ci_outputs_cli;
 mod completions;
 mod context_cli;
 mod dash_cli;
+#[cfg(feature = "substrate")]
+mod offline;
 mod repos_cli;
 mod repository_cli;
 mod stream_cli;
@@ -150,6 +152,9 @@ enum CompletionAction {
 }
 #[derive(Subcommand)]
 enum Action {
+    /// Offline Pieces storage and explicit whole-repository replication.
+    #[cfg(feature = "substrate")]
+    Offline(offline::Args),
     /// Resolve local repository and CI context; no dispatch or authority grant.
     Context(context_cli::ContextArgs),
     /// Discover local Git repositories (Frog, directories) and pull their current branches.
@@ -3071,6 +3076,10 @@ fn entry() -> Result<i32> {
         })?;
         return context_cli::run(args, cli.json, cli.dry_run, cli.verbose, &config);
     }
+    #[cfg(feature = "substrate")]
+    if let Some(Action::Offline(args)) = &cli.command {
+        return offline::run(args, cli.apply);
+    }
     if let Some(Action::Artifacts(args)) = &cli.command {
         return artifacts_cli::run(args);
     }
@@ -3147,6 +3156,8 @@ fn entry() -> Result<i32> {
         }
         Some(Action::Repo(_)) => unreachable!("repo actions return before config loading"),
         Some(Action::Context(_)) => unreachable!("context returns before config loading"),
+        #[cfg(feature = "substrate")]
+        Some(Action::Offline(_)) => unreachable!(),
         Some(Action::Artifacts(_)) => unreachable!("artifact actions return before config loading"),
         Some(Action::Dash(_)) => unreachable!("dash actions return before config loading"),
         Some(Action::Config { .. }) => {

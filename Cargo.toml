@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/rebsync-core", "crates/rbq-native", "crates/rebsync-cli", "crates/rbq-stream-wire"]
+members = ["crates/rebsync-core", "crates/rbq-native", "crates/rebsync-cli", "crates/rbq-stream-wire", "crates/rebsync-replica", "crates/rbq-chain", "crates/rbq-pubsub", "crates/rebsync-supervisor", "crates/rbq-piece-store"]
 exclude = ["apps/rebsync-app/src-tauri", "apps/rebsync-app/logic-tests", "vendor/tiny_http"]
 resolver = "2"
 
@@ -18,6 +18,21 @@ base64 = "0.22"
 flate2 = "1"
 sha2 = "0.10"
 
+rebsync-core = { path = "crates/rebsync-core" }
+rbq-native = { path = "crates/rbq-native" }
+ureq = { version = "2", default-features = false, features = ["tls"] }
+url = "2"
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
+zstd = "0.13"
+tiny_http = "0.12"
+ciborium = "0.2"
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "signal"] }
+async-stream = "0.3"
+futures-core = "0.3"
+getrandom = "0.2"
+libc = "0.2"
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream"] }
 [profile.release]
 # Release binaries are archived for re-fetch; debug symbols dominate their size.
 # Keep them out of the published artifact (measured ~117M -> ~18M stripped).

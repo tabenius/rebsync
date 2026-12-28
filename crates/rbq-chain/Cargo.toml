@@ -1,0 +1,15 @@
+[package]
+name = "rbq-chain"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+chrono.workspace = true
+zstd.workspace = true
+flate2.workspace = true
+rebsync-core.workspace = true

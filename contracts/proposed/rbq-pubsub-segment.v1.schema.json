@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ragbaz:rbq:pubsub-segment:v1",
+  "title": "Proposed immutable pubsub segment envelope",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "encoding",
+    "sha256",
+    "size",
+    "data",
+    "digest"
+  ],
+  "properties": {
+    "schema": {
+      "const": "rbq.pubsub-segment.v1"
+    },
+    "encoding": {
+      "enum": [
+        "identity",
+        "zstd",
+        "gzip"
+      ]
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "size": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 67108864
+    },
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 255
+      },
+      "maxItems": 67108864
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256 of nostoi-v1 canonical JSON of {schema: rbq.pubsub-segment.v1, entries: [logical entries]}; stable across encoding/compression."
+    }
+  },
+  "description": "JSON projection only: deterministic CBOR envelope encodes data as a byte string. Decompressed data is a deterministic CBOR array of same-topic rbq.chain-entry.v1 entries. sha256 and size cover uncompressed CBOR payload, not compressed bytes. Entry identity remains nostoi canonical JSON. Repository object bytes (envelope) retain the existing transport checksum semantics; Content-Encoding, if applied by transport, is independent of inner encoding. See doc/substrate/WS3.md."
+}
