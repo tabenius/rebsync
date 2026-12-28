@@ -448,3 +448,65 @@ fn restricted_cbor_and_bounded_decompression() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn pieces_resume_after_partial_commit_and_lost_ack() -> Result<()> {
+    use rbq_piece_store::{LocalRepository, PieceStore};
+    use std::cell::Cell;
+    struct Cut<'a>(&'a LocalRepository, Cell<usize>);
+    impl Replica for Cut<'_> {
+        fn writable(&self) -> bool {
+            true
+        }
+        fn describe(&self) -> Result<Capabilities> {
+            self.0.describe()
+        }
+        fn list(&self, after: Option<&str>, limit: usize) -> Result<Page> {
+            self.0.list(after, limit)
+        }
+        fn read(&self, key: &str) -> Result<Vec<u8>> {
+            self.0.read(key)
+        }
+        fn append(&self, key: &str, bytes: &[u8]) -> Result<()> {
+            let left = self.1.get();
+            if left == 0 {
+                return Err(Failure::Unreachable.into());
+            }
+            self.0.append(key, bytes)?;
+            self.1.set(left - 1);
+            if left == 1 {
+                return Err(Failure::Unreachable.into());
+            }
+            Ok(())
+        }
+    }
+    let dir = tempfile::tempdir()?;
+    let domain = "0123456789abcdef0123456789abcdef";
+    let a = LocalRepository::open(dir.path().join("a"), ID, false)?;
+    let b = LocalRepository::open(dir.path().join("b"), ID, false)?;
+    let store = PieceStore::new(&a, domain)?;
+    let data: Vec<u8> = (0..1_200_000u32)
+        .map(|i| (i.wrapping_mul(1234567) >> 16) as u8)
+        .collect();
+    let pin = store.put_draft("piece:123", &data, None)?;
+    let total = entries(&a).len();
+    assert!(total > 3);
+    {
+        let checkpoints = Checkpoints::open(dir.path().join("state"))?;
+        let cut = Cut(&b, Cell::new(3));
+        let mut peer = Peer::new("recover", &a, &cut, &checkpoints, policy())?;
+        assert!(peer.sync().is_err());
+        assert_eq!(entries(&b).len(), 3);
+        assert!(matches!(peer.state(), PeerState::Unreachable { .. }));
+    }
+    let checkpoints = Checkpoints::open(dir.path().join("state"))?;
+    let reopened = LocalRepository::open(dir.path().join("b"), ID, false)?;
+    let mut peer = Peer::new("recover", &a, &reopened, &checkpoints, policy())?;
+    assert_eq!(peer.sync()?.pushed, total - 3);
+    assert_eq!(
+        PieceStore::new(&reopened, domain)?.get("piece:123", &pin)?,
+        data
+    );
+    assert_eq!(peer.sync()?.pushed, 0);
+    Ok(())
+}

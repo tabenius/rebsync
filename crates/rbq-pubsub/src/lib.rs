@@ -404,7 +404,7 @@ impl PubSub {
             .publish_batch(topic, vec![(kind.to_owned(), body)])?
             .remove(0))
     }
-    /// One immutable segment for a batch; single publishes use their entry digest key.
+    /// Each publish commits one segment, including single-entry batches.
     /// Caller must classify bodies as non-secret before batching; sealed data uses its existing path.
     pub fn publish_batch(&self, topic: &str, drafts: Vec<(String, Value)>) -> Result<Vec<String>> {
         ensure!(self.writable, "observe-only repository");

@@ -125,3 +125,38 @@ jobs:
       - run: cargo test -p rebsync-core --no-default-features --locked
       - run: cargo check -p rebsync-core --no-default-features --features unit-core --target wasm32-wasip2 --locked
       - run: cargo check -p rebsync-core --no-default-features --features unit-core --target wasm32-unknown-unknown --locked
+
+  substrate-preview:
+    needs: [component, check, unit-core-portable, core-wasm]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release-rbq-preview]')
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: stable
+      - name: Build and verify Linux preview in isolation
+        run: |
+          set -euo pipefail
+          cargo build --locked --release -p rebsync-cli -p rebsync-supervisor --bin rbq --bin rebsync-supervisor --features rebsync-cli/substrate
+          python3 scripts/check-rbq-offline.py target/release/rbq
+          mkdir rbq-preview
+          cp target/release/{rbq,rebsync-supervisor} LICENSE scripts/check-rbq-offline.py doc/substrate/RS-97.md rbq-preview/
+          echo "$GITHUB_SHA" >rbq-preview/REVISION
+          tar czf rbq-preview-linux-x86_64.tar.gz rbq-preview
+          sha256sum rbq-preview-linux-x86_64.tar.gz > SHA256SUMS
+      - name: Publish only this tested revision as a prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          gh release create "rbq-preview-${GITHUB_SHA:0:12}" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "RBQ offline preview · Linux x86_64" \
+            --notes "Test in isolated private directories. Includes rbq offline and the loopback supervisor. No automatic migration or service installation. See RS-97.md." \
+            rbq-preview-linux-x86_64.tar.gz SHA256SUMS

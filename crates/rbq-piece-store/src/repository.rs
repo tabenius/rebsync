@@ -228,7 +228,7 @@ impl Repository for LocalRepository {
         if let Some(after) = after {
             Self::key(after)?;
         }
-        let mut objects = Vec::new();
+        let mut objects = std::collections::BTreeMap::new();
         for entry in fs::read_dir(&self.root).map_err(|_| Error::Unreachable)? {
             let path = entry.map_err(|_| Error::Unreachable)?.path();
             if path.extension().is_none_or(|x| x != "rbqo") {
@@ -236,10 +236,13 @@ impl Repository for LocalRepository {
             }
             let (h, _) = self.load_path(&path, None)?;
             if h.object.key.starts_with(prefix) && after.is_none_or(|a| h.object.key.as_str() > a) {
-                objects.push(h.object);
+                objects.insert(h.object.key.clone(), h.object);
+                if objects.len() > limit + 1 {
+                    objects.pop_last();
+                }
             }
         }
-        objects.sort_by(|a, b| a.key.cmp(&b.key));
+        let mut objects: Vec<_> = objects.into_values().collect();
         let more = objects.len() > limit;
         objects.truncate(limit);
         let next_after = if more {
