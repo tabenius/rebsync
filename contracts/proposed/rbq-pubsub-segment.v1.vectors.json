@@ -1,0 +1,36 @@
+{
+  "synthetic": true,
+  "unsigned": {
+    "schema": "rbq.chain-entry.v1",
+    "topic": "piece:abcdef/comments",
+    "author": "replica:aaaaaaaaaaaaaaaa",
+    "seq": 1,
+    "lamport": 1,
+    "parents": [],
+    "kind": "comment.add",
+    "at": "2026-12-26T12:00:00.000Z",
+    "body": {
+      "text": "Synthetic vector: \u00e5 \ud83d\ude00",
+      "integer": 18446744073709551615
+    }
+  },
+  "entry": {
+    "schema": "rbq.chain-entry.v1",
+    "topic": "piece:abcdef/comments",
+    "author": "replica:aaaaaaaaaaaaaaaa",
+    "seq": 1,
+    "lamport": 1,
+    "parents": [],
+    "kind": "comment.add",
+    "at": "2026-12-26T12:00:00.000Z",
+    "body": {
+      "text": "Synthetic vector: \u00e5 \ud83d\ude00",
+      "integer": 18446744073709551615
+    },
+    "digest": "22c35e63e120efd223495f43feb7a33c8de24e7d648247bca582fee7cab97c35"
+  },
+  "canonical": "{\"at\":\"2026-12-26T12:00:00.000Z\",\"author\":\"replica:aaaaaaaaaaaaaaaa\",\"body\":{\"integer\":18446744073709551615,\"text\":\"Synthetic vector: \\u00e5 \\ud83d\\ude00\"},\"kind\":\"comment.add\",\"lamport\":1,\"parents\":[],\"schema\":\"rbq.chain-entry.v1\",\"seq\":1,\"topic\":\"piece:abcdef/comments\"}",
+  "payload_cbor_hex": "81aa6261747818323032362d31322d32365431323a30303a30302e3030305a637365710164626f6479a26474657874781953796e74686574696320766563746f723a20c3a520f09f988067696e74656765721bffffffffffffffff646b696e646b636f6d6d656e742e61646465746f7069637570696563653a6162636465662f636f6d6d656e747366617574686f7278187265706c6963613a616161616161616161616161616161616664696765737478403232633335653633653132306566643232333439356634336665623761333363386465323465376436343832343762636135383266656537636162393763333566736368656d61727262712e636861696e2d656e7472792e7631676c616d706f72740167706172656e747380",
+  "payload_sha256": "4ea90ffec0cdbdfa97d724dde0a8c5c629cc91a33583067fc16734438a9bbd72",
+  "segment_digest": "c0afffeb683f22d50f916a1c3e9b159aa1914fe3100d6920cae28a8a3578dbd6"
+}

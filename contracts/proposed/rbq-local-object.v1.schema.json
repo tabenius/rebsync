@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rbq.local-object.v1",
+  "title": "Local object header followed by LF and represented payload bytes",
+  "description": "Logical SHA-256 and size refer to original bytes after decompression and optional CBOR to nostoi JSON transcoding. File name is SHA-256 of UTF-8 logical key plus .rbqo. This header is not uploaded to the repository append route. Existing CAS, recipe, binding and sealed-template identities are unchanged.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "encoding",
+    "representation",
+    "object"
+  ],
+  "properties": {
+    "schema": {
+      "const": "rbq.local-object.v1"
+    },
+    "encoding": {
+      "enum": [
+        "identity",
+        "zstd"
+      ]
+    },
+    "representation": {
+      "enum": [
+        "bytes",
+        "cbor"
+      ]
+    },
+    "object": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "sha256",
+        "size_bytes",
+        "created_at"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 262144
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+  }
+}

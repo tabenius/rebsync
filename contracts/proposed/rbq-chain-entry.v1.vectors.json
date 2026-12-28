@@ -1,0 +1,87 @@
+{
+  "synthetic": true,
+  "schema": "rbq.chain-entry.v1.vectors",
+  "vectors": [
+    {
+      "name": "genesis",
+      "entry": {
+        "schema": "rbq.chain-entry.v1",
+        "topic": "piece:9f3a2c71/comments",
+        "author": "replica:0123456789abcdef",
+        "seq": 1,
+        "lamport": 1,
+        "parents": [],
+        "kind": "comment.add",
+        "at": "2026-12-26T12:00:00.000Z",
+        "body": {
+          "text": "Synthetic comment for chain interop."
+        },
+        "digest": "5d677fb58c5b4797da0ca94800d6a70ced268c2200577f1c45ebf00022072655"
+      },
+      "canonical_unsigned": "{\"at\":\"2026-12-26T12:00:00.000Z\",\"author\":\"replica:0123456789abcdef\",\"body\":{\"text\":\"Synthetic comment for chain interop.\"},\"kind\":\"comment.add\",\"lamport\":1,\"parents\":[],\"schema\":\"rbq.chain-entry.v1\",\"seq\":1,\"topic\":\"piece:9f3a2c71/comments\"}",
+      "json": "{\"at\":\"2026-12-26T12:00:00.000Z\",\"author\":\"replica:0123456789abcdef\",\"body\":{\"text\":\"Synthetic comment for chain interop.\"},\"digest\":\"5d677fb58c5b4797da0ca94800d6a70ced268c2200577f1c45ebf00022072655\",\"kind\":\"comment.add\",\"lamport\":1,\"parents\":[],\"schema\":\"rbq.chain-entry.v1\",\"seq\":1,\"topic\":\"piece:9f3a2c71/comments\"}",
+      "cbor_hex": "aa6261747818323032362d31322d32365431323a30303a30302e3030305a637365710164626f6479a16474657874782453796e74686574696320636f6d6d656e7420666f7220636861696e20696e7465726f702e646b696e646b636f6d6d656e742e61646465746f7069637770696563653a39663361326337312f636f6d6d656e747366617574686f7278187265706c6963613a303132333435363738396162636465666664696765737458205d677fb58c5b4797da0ca94800d6a70ced268c2200577f1c45ebf0002207265566736368656d61727262712e636861696e2d656e7472792e7631676c616d706f72740167706172656e747380",
+      "digest": "5d677fb58c5b4797da0ca94800d6a70ced268c2200577f1c45ebf00022072655"
+    },
+    {
+      "name": "unicode-and-integer-boundaries",
+      "entry": {
+        "schema": "rbq.chain-entry.v1",
+        "topic": "piece:9f3a2c71/comments",
+        "author": "replica:0123456789abcdef",
+        "seq": 2,
+        "lamport": 2,
+        "parents": [
+          "5d677fb58c5b4797da0ca94800d6a70ced268c2200577f1c45ebf00022072655"
+        ],
+        "kind": "comment.add",
+        "at": "2026-12-26T12:00:00.000Z",
+        "body": {
+          "text": "Synthetic Unicode: \u00e5, \u96ea, \ud83d\ude00\u007f\n",
+          "nested": {
+            "z": null,
+            "a": [
+              true,
+              false,
+              -9223372036854775808,
+              18446744073709551615
+            ]
+          },
+          "digest": "ordinary body text"
+        },
+        "digest": "f32e18cebe6a46055bc6745427cfc4edce13d8459b10419d157db4f07b80695a"
+      },
+      "canonical_unsigned": "{\"at\":\"2026-12-26T12:00:00.000Z\",\"author\":\"replica:0123456789abcdef\",\"body\":{\"digest\":\"ordinary body text\",\"nested\":{\"a\":[true,false,-9223372036854775808,18446744073709551615],\"z\":null},\"text\":\"Synthetic Unicode: \\u00e5, \\u96ea, \\ud83d\\ude00\\u007f\\n\"},\"kind\":\"comment.add\",\"lamport\":2,\"parents\":[\"5d677fb58c5b4797da0ca94800d6a70ced268c2200577f1c45ebf00022072655\"],\"schema\":\"rbq.chain-entry.v1\",\"seq\":2,\"topic\":\"piece:9f3a2c71/comments\"}",
+      "json": "{\"at\":\"2026-12-26T12:00:00.000Z\",\"author\":\"replica:0123456789abcdef\",\"body\":{\"digest\":\"ordinary body text\",\"nested\":{\"a\":[true,false,-9223372036854775808,18446744073709551615],\"z\":null},\"text\":\"Synthetic Unicode: \\u00e5, \\u96ea, \\ud83d\\ude00\\u007f\\n\"},\"digest\":\"f32e18cebe6a46055bc6745427cfc4edce13d8459b10419d157db4f07b80695a\",\"kind\":\"comment.add\",\"lamport\":2,\"parents\":[\"5d677fb58c5b4797da0ca94800d6a70ced268c2200577f1c45ebf00022072655\"],\"schema\":\"rbq.chain-entry.v1\",\"seq\":2,\"topic\":\"piece:9f3a2c71/comments\"}",
+      "cbor_hex": "aa6261747818323032362d31322d32365431323a30303a30302e3030305a637365710264626f6479a36474657874782253796e74686574696320556e69636f64653a20c3a52c20e99baa2c20f09f98807f0a66646967657374726f7264696e61727920626f64792074657874666e6573746564a2616184f5f43b7fffffffffffffff1bffffffffffffffff617af6646b696e646b636f6d6d656e742e61646465746f7069637770696563653a39663361326337312f636f6d6d656e747366617574686f7278187265706c6963613a30313233343536373839616263646566666469676573745820f32e18cebe6a46055bc6745427cfc4edce13d8459b10419d157db4f07b80695a66736368656d61727262712e636861696e2d656e7472792e7631676c616d706f72740267706172656e74738158205d677fb58c5b4797da0ca94800d6a70ced268c2200577f1c45ebf00022072655",
+      "digest": "f32e18cebe6a46055bc6745427cfc4edce13d8459b10419d157db4f07b80695a"
+    },
+    {
+      "name": "revocation",
+      "entry": {
+        "schema": "rbq.chain-entry.v1",
+        "topic": "piece:9f3a2c71/comments",
+        "author": "replica:0123456789abcdef",
+        "seq": 3,
+        "lamport": 3,
+        "parents": [
+          "f32e18cebe6a46055bc6745427cfc4edce13d8459b10419d157db4f07b80695a"
+        ],
+        "kind": "field.set",
+        "at": "2026-12-26T12:00:00.000Z",
+        "body": {
+          "field": "permissions",
+          "value": {
+            "read": false
+          },
+          "revoked": true
+        },
+        "digest": "f41b976e84d51c89ae5ae4810c296f2327bdef8709741977be43f5fecf58fd3b"
+      },
+      "canonical_unsigned": "{\"at\":\"2026-12-26T12:00:00.000Z\",\"author\":\"replica:0123456789abcdef\",\"body\":{\"field\":\"permissions\",\"revoked\":true,\"value\":{\"read\":false}},\"kind\":\"field.set\",\"lamport\":3,\"parents\":[\"f32e18cebe6a46055bc6745427cfc4edce13d8459b10419d157db4f07b80695a\"],\"schema\":\"rbq.chain-entry.v1\",\"seq\":3,\"topic\":\"piece:9f3a2c71/comments\"}",
+      "json": "{\"at\":\"2026-12-26T12:00:00.000Z\",\"author\":\"replica:0123456789abcdef\",\"body\":{\"field\":\"permissions\",\"revoked\":true,\"value\":{\"read\":false}},\"digest\":\"f41b976e84d51c89ae5ae4810c296f2327bdef8709741977be43f5fecf58fd3b\",\"kind\":\"field.set\",\"lamport\":3,\"parents\":[\"f32e18cebe6a46055bc6745427cfc4edce13d8459b10419d157db4f07b80695a\"],\"schema\":\"rbq.chain-entry.v1\",\"seq\":3,\"topic\":\"piece:9f3a2c71/comments\"}",
+      "cbor_hex": "aa6261747818323032362d31322d32365431323a30303a30302e3030305a637365710364626f6479a3656669656c646b7065726d697373696f6e736576616c7565a16472656164f4677265766f6b6564f5646b696e64696669656c642e73657465746f7069637770696563653a39663361326337312f636f6d6d656e747366617574686f7278187265706c6963613a30313233343536373839616263646566666469676573745820f41b976e84d51c89ae5ae4810c296f2327bdef8709741977be43f5fecf58fd3b66736368656d61727262712e636861696e2d656e7472792e7631676c616d706f72740367706172656e7473815820f32e18cebe6a46055bc6745427cfc4edce13d8459b10419d157db4f07b80695a",
+      "digest": "f41b976e84d51c89ae5ae4810c296f2327bdef8709741977be43f5fecf58fd3b"
+    }
+  ]
+}

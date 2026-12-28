@@ -1,0 +1,20 @@
+[package]
+name = "rbq-pubsub"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rbq-chain = { path = "../rbq-chain" }
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+ciborium.workspace = true
+zstd.workspace = true
+flate2.workspace = true
+chrono.workspace = true
+rebsync-core.workspace = true
+rusqlite = { version = "0.32", features = ["bundled"] }
+[dev-dependencies]
+tempfile.workspace = true

@@ -10,6 +10,7 @@ default = ["storage", "peer", "serve", "secret-service", "term", "https"]
 # https:// Frog model endpoints for rbq repo.
 https = ["rbq-native/https"]
 storage = ["rbq-native/storage-object-store"]
+substrate = ["storage", "dep:rbq-piece-store", "dep:rebsync-replica", "dep:rebsync-core"]
 peer = ["storage", "rbq-native/peer-http", "rbq-native/peer-transport", "rbq-native/peer-quic"]
 serve = ["storage", "rbq-native/serve"]
 term = ["rbq-native/term"]
@@ -26,6 +27,9 @@ name = "rebsync"
 path = "src/rebsync.rs"
 
 [dependencies]
+rbq-piece-store = { path = "../rbq-piece-store", optional = true }
+rebsync-replica = { path = "../rebsync-replica", optional = true }
+rebsync-core = { workspace = true, optional = true }
 rbq-stream-wire = { path = "../rbq-stream-wire" }
 wait-timeout = "0.2"
 rbq-native = { path = "../rbq-native", default-features = false }

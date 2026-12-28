@@ -82,6 +82,10 @@ jobs:
       - run: cargo metadata --locked --format-version 1 > /dev/null
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - run: cargo test --workspace --locked
+      - name: Offline Pieces round trip and scoped supervisor restart
+        run: |
+          cargo build --locked -p rebsync-cli -p rebsync-supervisor --bin rbq --bin rebsync-supervisor --features rebsync-cli/substrate
+          python3 scripts/check-rbq-offline.py
       - run: cargo test -p rebsync-core --locked
       - run: cargo test -p rbq-native --features unit-core --locked
       - run: cargo test -p rbq-native --features storage-object-store --locked
