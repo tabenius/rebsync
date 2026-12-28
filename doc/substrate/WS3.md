@@ -6,11 +6,12 @@ immediately; `publish_batch` stores a caller-supplied batch as one segment.
 `subscribe(topic, Option<Cursor>)` returns a blocking local stream with
 `next_timeout` and serializable `cursor`. `heads` includes known incomplete tips;
 `missing_parents` reports missing digest references. Empty inventories stay empty.
-The included `MemoryRepository` is explicitly ephemeral, not a durable store.
+Use `Journal` for transactional SQLite segments and durable consumer cursors.
+`MemoryRepository` is ephemeral.
 
 ## Identity, storage, and compression
 
-The temporary `Entry` is marked `TODO(WS4): replace with rbq-chain`. Every entry
+The publisher uses `rbq_chain::Entry` and its shared verifier. Every entry
 uses exactly the frozen fields. Nostoi-v1 canonicalization matches Python stdlib
 `json.dumps(sort_keys=True,separators=(',',':'))`, including ASCII escaping,
 surrogate pairs, full u64 / i64, and rejection of floats. The existing core gift

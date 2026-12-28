@@ -73,7 +73,7 @@ with tempfile.TemporaryDirectory() as tmp:
     config.write_text(json.dumps({"bind": addr, "instances": [
         {"id": repository, "kind": "rebekah", "root": str(path/"remote")}],
         "clients":[{"instance":repository,"write":True,"credential_file":str(cred)}]}))
-    supervisor = Path(binary).with_name("rebsync-supervisor")
+    supervisor = Path(binary).resolve().with_name("rebsync-supervisor")
     def start():
         env = {"REBSYNC_SUPERVISOR_CONFIG":str(config), "RBQ_HOST_TOKEN":"rbm_"+secrets.token_hex(32)}
         proc = subprocess.Popen([supervisor],env=env)
