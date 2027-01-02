@@ -58,3 +58,29 @@ The existing `rebsync-core` builds cover the Rust side; the shared ESM
 module can execute in browsers or Node. The two formats/algorithms must be
 qualified with byte-for-byte cross-language fixtures before claiming a
 fully interoperable Rust verifier. No Python is required inside the capsule.
+
+## Browser-facing Rust/WASM binding (experimental)
+
+`rebsync-core::browser_api` exposes two target-neutral JSON functions:
+`plan_evacuation_json` calls the *existing* `evacuation::Request::plan`
+without starting a transfer, and `seedling_unit_json` constructs a candidate
+exact inventory unit from locally verified representation bytes. With the
+optional `web-bindings` Cargo feature and the
+`wasm32-unknown-unknown` target, wasm-bindgen exports JavaScript-callable
+`planEvacuationJson` and `seedlingUnitJson`.
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo test -p rebsync-core --locked browser_api
+cargo build -p rebsync-core --locked --target wasm32-unknown-unknown --release --features web-bindings
+# Generate ESM glue using a wasm-bindgen CLI compatible with Cargo.lock:
+wasm-bindgen --target web --out-dir ./dist/rbq-wasm target/wasm32-unknown-unknown/release/rebsync_core.wasm
+```
+
+The shared TypeScript/ESM wrapper in `ragbaz-common` accepts the explicitly
+initialized generated module. It validates capsule bytes using Web Crypto and
+checks Rust's returned unit identity. The browser does not automatically
+contact any peer and cannot pretend that the `evacuation-plan` is a verified
+receipt. A dedicated `RBQ Browser Binding` workflow compiles the WASM
+feature; full browser integration and cross-runtime restore testing are not
+covered by that compile-only qualification.
