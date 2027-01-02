@@ -6,6 +6,7 @@
 pub use chrono;
 pub mod backup;
 pub mod blob;
+pub mod browser_api;
 pub mod cas;
 pub mod case_share;
 pub mod ci_outputs;
