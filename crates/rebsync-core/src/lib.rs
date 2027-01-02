@@ -6,6 +6,7 @@
 pub use chrono;
 pub mod backup;
 pub mod blob;
+pub mod browser_api;
 pub mod cas;
 pub mod case_share;
 pub mod ci_outputs;
@@ -23,6 +24,7 @@ pub mod receipt;
 pub mod recovery;
 pub mod repo_registry;
 pub mod sealed_template;
+pub mod seedling;
 pub mod sessions;
 pub mod storage;
 pub mod transfer;

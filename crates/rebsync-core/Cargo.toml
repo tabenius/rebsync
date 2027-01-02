@@ -5,8 +5,12 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[lib]
+crate-type = ["rlib", "cdylib"]
+
 [features]
 default = []
+web-bindings = ["dep:wasm-bindgen"]
 # Portable unit protocol types (no SQLite inbox; that is rbq-native's).
 unit-core = ["dep:ragbaz-unit-core"]
 
@@ -35,3 +39,4 @@ libc = "0.2"
 # that backend takes precedence.
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
 getrandom = { version = "0.2", features = ["custom"] }
+wasm-bindgen = { version = "0.2", optional = true }

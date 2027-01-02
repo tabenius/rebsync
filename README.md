@@ -1295,3 +1295,18 @@ PARTICULAR PURPOSE. See [`LICENSE`](LICENSE) for the full text.
 
 SPDX: `GPL-3.0-or-later`. Dependencies and vendored assets keep their own
 licenses.
+
+
+## Seedling ZIP evacuation bridge (experimental)
+
+Portable `rebsync-core::seedling::exact_seedling_unit` converts locally
+available, already verified Seedling ZIP bytes into an exact, bounded
+`rbq.evacuation-request.v1` unit. It checks the **outer** SHA-256 digest,
+unit identity and owner ranking, but does **not** inspect the ZIP's internal
+manifest, authenticate origin or authorize a destination. Read
+[Seedling and RBQ integration](docs/seedling-rbq-integration.md) before use.
+
+The shared web-facing ZIP/manifest verifier lives in
+`ragbaz-common` ([PR #76](https://github.com/tabenius/ragbaz-common/pull/76));
+RBQ owns actual placement, receipts, read-back and recovery. No Python or
+Node runtime is introduced into the portable Rust core.
