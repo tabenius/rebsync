@@ -72,3 +72,37 @@ mod tests {
         assert!(plan_evacuation_json(br#"{"schema":"bad"}"#).is_err());
     }
 }
+
+#[cfg(all(feature = "web-bindings", target_arch = "wasm32", target_os = "unknown"))]
+mod wasm_exports {
+    use super::{plan_evacuation_json, seedling_unit_json};
+    use wasm_bindgen::prelude::*;
+
+    /// No browser storage or transport is accessed. A plan is only proposed work.
+    #[wasm_bindgen(js_name = planEvacuationJson)]
+    pub fn plan_evacuation(input: &[u8]) -> Result<Vec<u8>, JsValue> {
+        plan_evacuation_json(input).map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    /// The caller must independently verify the complete capsule first.
+    /// The returned JSON is an unapproved RBQ inventory candidate.
+    #[wasm_bindgen(js_name = seedlingUnitJson)]
+    pub fn seedling_unit(
+        capsule: &[u8],
+        id: &str,
+        expected_sha256: &str,
+        is_private: bool,
+        importance: u8,
+        urgency: u8,
+    ) -> Result<Vec<u8>, JsValue> {
+        seedling_unit_json(
+            capsule,
+            id,
+            expected_sha256,
+            is_private,
+            importance,
+            urgency,
+        )
+        .map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+}
