@@ -10,7 +10,10 @@ use crate::seedling::exact_seedling_unit;
 /// Run the actual RBQ evacuation planner using bounded JSON input.
 /// A plan does not authorize or perform transfers.
 pub fn plan_evacuation_json(input: &[u8]) -> Result<Vec<u8>> {
-    ensure!(input.len() <= crate::evacuation::MAX_REQUEST_BYTES, "request too large");
+    ensure!(
+        input.len() <= crate::evacuation::MAX_REQUEST_BYTES,
+        "request too large"
+    );
     let request = Request::from_json(input)?;
     let plan = request.plan()?;
     Ok(serde_json::to_vec(&plan)?)
@@ -47,16 +50,22 @@ mod tests {
 
     #[test]
     fn seedling_json_roundtrip_preserves_rbq_field_names() {
-        let bytes=b"test source";
-        let digest=format!("{:x}", Sha256::digest(bytes));
-        let result=seedling_unit_json(
-            bytes, "0123456789abcdef0123456789abcdef", &digest, true, 80, 2
-        ).unwrap();
-        let value: serde_json::Value=serde_json::from_slice(&result).unwrap();
-        assert_eq!(value["fidelity"],"exact");
-        assert_eq!(value["exact_required"],true);
-        assert_eq!(value["private"],true);
-        assert_eq!(value["original_sha256"],digest);
+        let bytes = b"test source";
+        let digest = format!("{:x}", Sha256::digest(bytes));
+        let result = seedling_unit_json(
+            bytes,
+            "0123456789abcdef0123456789abcdef",
+            &digest,
+            true,
+            80,
+            2,
+        )
+        .unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&result).unwrap();
+        assert_eq!(value["fidelity"], "exact");
+        assert_eq!(value["exact_required"], true);
+        assert_eq!(value["private"], true);
+        assert_eq!(value["original_sha256"], digest);
     }
     #[test]
     fn rejects_invalid_evacuation_profile_without_side_effects() {
