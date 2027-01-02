@@ -73,7 +73,11 @@ mod tests {
     }
 }
 
-#[cfg(all(feature = "web-bindings", target_arch = "wasm32", target_os = "unknown"))]
+#[cfg(all(
+    feature = "web-bindings",
+    target_arch = "wasm32",
+    target_os = "unknown"
+))]
 mod wasm_exports {
     use super::{plan_evacuation_json, seedling_unit_json};
     use wasm_bindgen::prelude::*;
