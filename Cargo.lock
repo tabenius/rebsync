@@ -2304,6 +2304,7 @@ dependencies = [
 name = "rebsync-core"
 version = "0.1.5"
 dependencies = [
+ "wasm-bindgen",
  "anyhow",
  "base64 0.22.1",
  "chrono",
