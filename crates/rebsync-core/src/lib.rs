@@ -23,6 +23,7 @@ pub mod receipt;
 pub mod recovery;
 pub mod repo_registry;
 pub mod sealed_template;
+pub mod seedling;
 pub mod sessions;
 pub mod storage;
 pub mod transfer;
