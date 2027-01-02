@@ -28,3 +28,11 @@ jobs:
         run: cargo build -p rebsync-core --locked --target wasm32-unknown-unknown --release --features web-bindings
       - name: Check browser wasm artifact exists
         run: test -s target/wasm32-unknown-unknown/release/rebsync_core.wasm
+      - name: Generate web JS glue from validated WASM
+        run: |
+          cargo install wasm-bindgen-cli --version 0.2.130 --locked
+          mkdir -p dist/rbq-wasm
+          wasm-bindgen --target web --out-dir dist/rbq-wasm --out-name rebsync_core target/wasm32-unknown-unknown/release/rebsync_core.wasm
+          echo '{"type":"module"}' > dist/rbq-wasm/package.json
+      - name: Execute actual JavaScript/WASM bridge
+        run: node tests/seedling-wasm-smoke.mjs
